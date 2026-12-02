@@ -31,7 +31,9 @@ Every photo must be of the person the line is about (never a parent standing in 
 Rules:
 - English only. Punchy, easy to follow when heard once. A narrator reads every "voice" line.
 - Only use facts from the story given. Never invent names, dates, quotes, numbers or reasons. Summaries often stop
-  mid-sentence with [...]: never guess how they continue. Unconfirmed claims say "reportedly" or name who reported it.
+  mid-sentence with [...]: ignore that last cut-off sentence completely, never guess how it continues.
+- The report "headline" says exactly what was reported, with the same certainty (a "possible" reason stays
+  "possible"), and it must not take sides in a dispute. Unconfirmed claims say "reportedly" or name who reported it.
 - Never name a website or a news outlet. A reporter's name is fine.
 - Never pick a story about the death of a child, a crime investigation or someone's family tragedy: this format
   asks "why", and those are not stories to explain in a punchy video. Prefer stories about decisions, returns,
