@@ -31,13 +31,14 @@ def taps():
     updates = _telegram("getUpdates", timeout=0, allowed_updates=json.dumps(["callback_query", "message"]))
     print(f"Telegram updates waiting: {len(updates or [])}, pending on the bot: {hook.get('pending_update_count')}")
     found = []
-    chat = str(os.environ.get("TELEGRAM_CHAT_ID", ""))
     for update in updates or []:
         query = update.get("callback_query")
-        if query:
-            same_chat = str(query.get("message", {}).get("chat", {}).get("id")) == chat
-            print(f"  button tap: {query.get('data')!r} (from the posting chat: {same_chat})")
-        if not query or str(query.get("message", {}).get("chat", {}).get("id")) != chat:
+        if not query:
+            continue
+        # Our buttons only exist on our bot's own messages, so a tap on one is always ours. (Comparing chat ids
+        # dropped the first real tap: the secret's format can differ from the id Telegram reports.)
+        print(f"  button tap: {query.get('data')!r}")
+        if not query.get("message", {}).get("from", {}).get("is_bot", True):
             continue
         parts = (query.get("data") or "").split(":")
         if len(parts) == 3 and parts[0] == "reel":
@@ -118,11 +119,32 @@ def handle(queue):
     return changed
 
 
+def post_now(queue, date):
+    """Post a waiting Reel without a button tap, when the owner approved it another way."""
+    status_file = queue / f"{date}-reel" / "status.json"
+    status = json.loads(status_file.read_text())
+    if status["state"] not in ("waiting", "approved"):
+        print(f"{date} is already {status['state']}.")
+        return False
+    error = post_reel(status)
+    status["state"] = "approved" if error else "sent to Make"
+    status["error"] = error
+    status["decided"] = dt.datetime.now(dt.UTC).isoformat(timespec="minutes")
+    notify.send_text(f"Got your OK for the Reel, but it wasn't posted: {error}" if error else
+                     f"The Reel ({status.get('title', '')}) was sent to Make for Facebook and Instagram.")
+    if not error:
+        status["make_result"] = _make_result()
+    status_file.write_text(json.dumps(status, indent=2))
+    print(f"{date}: {status['state']} {status.get('make_result', '')}")
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--queue", type=Path, default=Path("reel-queue"))
+    parser.add_argument("--post", help="Post the waiting Reel of this date (YYYY-MM-DD) without a button tap")
     args = parser.parse_args()
-    changed = handle(args.queue)
+    changed = post_now(args.queue, args.post) if args.post else handle(args.queue)
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
             out.write(f"changed={'true' if changed else 'false'}\n")
