@@ -57,8 +57,9 @@ Rules:
   12 words: the question, then "Comment one or two." No "image".
 - "caption": a capitals headline, 1 or 2 short sentences of facts, "Comment 1 or 2" with what each means, then 4 or
   5 hashtags; the first is exactly #HeadOfTheTableTalk. No links, no website names.
+- "main_person": the ring name of the one wrestler the video is about.
 Return only JSON:
-{{"story_index": 0, "title": "...", "segments": [{{"voice": "...", "screen": "...", "pointer": true, "image": "...",
+{{"story_index": 0, "main_person": "...", "title": "...", "segments": [{{"voice": "...", "screen": "...", "pointer": true, "image": "...",
 "shots": ["..."]}}, ...], "caption": "..."}}
 
 {stories}"""
@@ -147,6 +148,24 @@ def send_for_approval(reel, script, date):
 MIN_PHOTOS = 6  # fewer distinct photos than this and the Reel looks repetitive: try another story
 
 
+def well_known(name):
+    """True when the person has their own English Wikipedia page as a wrestler: then the web has plenty of real
+    photos of them. Unknown names (a new signing, a wrestler's relative) give Reels full of the wrong people."""
+    if not name:
+        return False
+    try:
+        response = requests.get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{name.strip().replace(' ', '_')}",
+                                headers={"User-Agent": "HeadOfTheTableTalkReels/1.0 (github.com/MoshikTwig/hott-reels-engine)"},
+                                timeout=20)
+        if not response.ok:
+            return False
+        page = response.json()
+    except (requests.RequestException, ValueError):
+        return False
+    text = f"{page.get('description', '')} {page.get('extract', '')}".lower()
+    return page.get("type") == "standard" and "wrestl" in text
+
+
 class Prefetched:
     """Photos found before rendering, handed to the renderer by the same keys it asks with."""
 
@@ -194,10 +213,16 @@ def main():
         found, distinct = find_photos(script, out_dir)
     else:
         stories = todays_stories(config)
-        for attempt in range(3):
+        for attempt in range(4):
             if not stories:
                 raise SystemExit("No story had enough photos for a Reel today.")
             script = write_script(stories, config["ai"]["model"])
+            person = script.get("main_person", "")
+            hook = script["segments"][0].get("voice", "")
+            if not (well_known(person) and webphotos.names_person(hook, person)):
+                print(f"{script['story']['title']}: {person!r} isn't a well-known wrestler, trying another story")
+                stories = [s for s in stories if s["link"] != script["story"]["link"]]
+                continue
             found, distinct = find_photos(script, out_dir)
             print(f"{script['story']['title']}: {distinct} distinct photos")
             if distinct >= MIN_PHOTOS:
