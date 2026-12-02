@@ -51,27 +51,50 @@ def make_script(fmt, config):
     return script, mark
 
 
-def build(script, config, out_dir):
+def build(script, config, out_dir, photos=None):
     brand, video = config["brand"], config["video"]
     out_dir.mkdir(parents=True, exist_ok=True)
 
     segments = script["segments"]
-    clips = voice.narrate(segments, out_dir, config["voice"]["name"], config["voice"]["rate"])
+    narrator = {**config["voice"], **(script.get("narrator") or {})}  # a script may bring its own voice
+    try:
+        clips = voice.narrate(segments, out_dir, narrator["name"], narrator["rate"], narrator.get("pitch", "+0Hz"))
+        print(f"Voice: {narrator['name']}")
+    except Exception as error:  # noqa: BLE001  an unknown voice must not cost us the Reel
+        print(f"Voice {narrator['name']} failed ({error}); using {config['voice']['name']} instead.")
+        clips = voice.narrate(segments, out_dir, config["voice"]["name"], config["voice"]["rate"])
     bg = render.background(video["width"], video["height"], brand)
-    photos = images.PhotoPicker(out_dir)
+    photos = photos or images.PhotoPicker(out_dir)
     parts = []
+    previous_era = None
     for i, (segment, (audio, seconds, words)) in enumerate(zip(segments, clips)):
-        photo = photos.photo_for(segment.get("image"), i)
+        if segment.get("images"):  # a THEN / NOW split screen
+            photo = [photos.photo_for(query, f"{i}_{k}", reuse=True) for k, query in enumerate(segment["images"][:2])]
+        else:
+            photo = photos.photo_for(segment.get("image"), i)
+        era = segment.get("era")
         base, layer = render.draw_frame(segment, i, len(segments), photo, bg, brand)
         frame, overlay = out_dir / f"frame_{i}.jpg", out_dir / f"layer_{i}.png"
         base.save(frame, quality=92)
         layer.save(overlay)
+        if segment.get("shots"):  # more photos that cut in while the same line is spoken
+            frames = [frame]
+            for k, query in enumerate(segment["shots"], 1):
+                shot = photos.photo_for(query, f"{i}_{k}")
+                extra, _ = render.draw_frame({**segment, "pointer": False, "style": None},
+                                             i, len(segments), shot, bg, brand)
+                frames.append(out_dir / f"frame_{i}_{k}.jpg")
+                extra.save(frames[-1], quality=92)
+            frame = frames
         ass = None
         if i < len(segments) - 1 and segment.get("style") != "quote":
             ass = out_dir / f"captions_{i}.ass"
-            render.captions_ass(words, ass, brand)
+            render.captions_ass(words, ass, brand, y=1560 if segment.get("style") == "report" else 1300)
         part = out_dir / f"part_{i}.mp4"
-        render.segment_video(frame, overlay, audio, seconds, part, video["fps"], i, ass)
+        render.segment_video(frame, overlay, audio, seconds, part, video["fps"], i, ass,
+                             look=None if segment.get("images") else era,
+                             static_burst=era == "modern" and previous_era == "classic")
+        previous_era = era
         parts.append(part)
 
     credit = photos.credit_line()
@@ -83,7 +106,11 @@ def build(script, config, out_dir):
     tracks = sorted((ROOT / "assets" / "music").glob("*.mp3"))
     music = random.choice(tracks) if tracks else None
     reel = out_dir / "reel.mp4"
-    render.assemble(parts, reel, music, video["music_volume"])
+    cuts, clock = [], 0.0
+    for _, seconds, _ in clips:
+        cuts.append(clock)
+        clock += seconds + render.PAD_SECONDS
+    render.assemble(parts, reel, music, video["music_volume"], cuts=cuts)
     for leftover in [*parts, *out_dir.glob("voice_*.mp3"), *out_dir.glob("captions_*.ass"),
                      *out_dir.glob("layer_*.png"), *out_dir.glob("photo_*.jpg"),
                      out_dir / "segments.txt"]:

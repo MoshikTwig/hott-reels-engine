@@ -1,0 +1,165 @@
+"""The daily "The Real Reason" Reel: today's biggest story, explained in 30 seconds, sent to Telegram for a yes.
+
+python -m engine.reel                # pick today's story, write, render, send to Telegram with Post / Skip buttons
+python -m engine.reel --no-notify    # only make it, in out/<date>-reel/
+"""
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+from pathlib import Path
+
+import requests
+import yaml
+
+from engine import feeds, notify, run, webphotos, writer
+
+ROOT = Path(__file__).resolve().parent.parent
+NOT_PEOPLE = {"wwe", "aew", "tna", "roh", "nxt", "raw", "smackdown", "monday night raw", "friday night smackdown",
+              "dynamite", "collision", "netflix", "wrestlemania", "summerslam", "royal rumble", "survivor series",
+              "wwe universe", "wwe officials", "fans", "the fans", "crowd"}
+
+PROMPT = """You write short vertical videos for Head of the Table Talk, a wrestling news page on Facebook and Instagram.
+Format: THE REAL REASON. A 30-second explainer that answers the question behind today's story: why it happened,
+what is really going on. Pick the ONE story below that best fits that question and that fans will care about most.
+
+Rules:
+- English only. Punchy, easy to follow when heard once. A narrator reads every "voice" line.
+- Only use facts from the story given. Never invent names, dates, quotes, numbers or reasons. Summaries often stop
+  mid-sentence with [...]: never guess how they continue. Unconfirmed claims say "reportedly" or name who reported it.
+- Never name a website or a news outlet. A reporter's name is fine.
+- Never pick a story about the death of a child, a crime investigation or someone's family tragedy: this format
+  asks "why", and those are not stories to explain in a punchy video. Prefer stories about decisions, returns,
+  contracts, booking, absences, title changes and backstage reports.
+- If the story involves a wrestler's death or an injury, stay respectful and serious.
+- 5 or 6 segments, 70 to 90 words in total.
+- Segment 1 is the hook. Its voice starts with "This is the real reason" (or "Here's the real reason") and asks the
+  question. Its "screen" is the same question in 4 to 8 words, in capitals, starting with THE REAL REASON.
+  It has "pointer": true.
+- Exactly one segment (usually 2 or 3) is the key report, with "style": "report", a "headline" of 5 to 10 words
+  that states the key fact, "highlight" (the 1 to 3 words to color gold, usually a name) and "tag"
+  (REPORT, CONFIRMED or RUMOR).
+- Other middle segments have no "screen". Use "stamp": "REPORTEDLY" on one that is only reported, else null.
+- Every segment except the last has "image": the photo it needs, written "Ring Name | a few words of context",
+  for example "Roman Reigns | entrance" or "CM Punk | promo". The name must be the real person the line is
+  about, exactly as fans know them. Also give "shots": 1 or 2 more photos in the same format, so the picture changes
+  every 2 seconds. Always a real person named in the story, never a show, a company, a logo or an arena.
+  Mostly the main person of the story; other people only when the line is about them.
+- The last segment is a question to the viewer with two sides. Its "screen" is that question in capitals
+  (3 to 7 words), and "vote" is two short answers of 1 or 2 words each, without numbers. Its voice is at most
+  12 words: the question, then "Comment one or two." No "image".
+- "caption": a capitals headline, 1 or 2 short sentences of facts, "Comment 1 or 2" with what each means, then 4 or
+  5 hashtags; the first is exactly #HeadOfTheTableTalk. No links, no website names.
+Return only JSON:
+{{"story_index": 0, "title": "...", "segments": [{{"voice": "...", "screen": "...", "pointer": true, "image": "...",
+"shots": ["..."]}}, ...], "caption": "..."}}
+
+{stories}"""
+
+
+def todays_stories(config):
+    """The stories behind today's news posts (already checked for duplicates), else fresh ones from the feeds."""
+    repo = os.environ.get("GITHUB_REPOSITORY", "MoshikTwig/hott-reels-engine")
+    today = dt.datetime.now(dt.UTC)
+    url = f"https://raw.githubusercontent.com/{repo}/queue/{today:%Y-%m-%d}-news/posts.json"
+    try:
+        response = requests.get(url, params={"t": int(today.timestamp())}, timeout=30)
+        if response.ok:
+            stories = [post["story"] for post in response.json() if post.get("story")]
+            unique = []
+            for story in stories:
+                if not any(feeds.same_story(story["title"], s["title"]) for s in unique):
+                    unique.append(story)
+            if unique:
+                return unique
+    except (requests.RequestException, ValueError) as error:
+        print(f"Could not read today's posts: {error}")
+    return feeds.fresh_stories(config["feeds"])
+
+
+def write_script(stories, model):
+    script = writer.ask_json(PROMPT.format(stories=writer.story_material(stories)), model)
+    index = int(script.get("story_index", 0))
+    story = stories[index if 0 <= index < len(stories) else 0]
+    segments = script.get("segments") or []
+    if len(segments) < 3:
+        raise SystemExit(f"The script came back too short: {script}")
+    for segment in segments[1:]:
+        segment["pointer"] = False
+    last = segments[-1]
+    last.pop("image", None)
+    last.pop("shots", None)
+    if isinstance(last.get("vote"), list) and len(last["vote"]) == 2:
+        last["vote"] = [re.sub(r"^\s*\d+[.):]?\s*", "", str(v)) for v in last["vote"]]
+    else:
+        last.pop("vote", None)
+    # Photos only of people the story names; anything else (a show, a logo, a guess) becomes the main person.
+    story_text = f"{story['title']} {story.get('summary', '')}"
+    main = next((n for n in (str(seg.get("image") or "").partition("|")[0].strip() for seg in segments)
+                 if n and webphotos.names_person(story_text, n)), None)
+
+    def checked(wanted):
+        name, _, extra = str(wanted or "").partition("|")
+        if main and (name.strip().lower() in NOT_PEOPLE or not webphotos.names_person(story_text, name.strip())):
+            return f"{main} | {extra.strip()}"
+        return wanted
+
+    for segment in segments[:-1]:
+        segment["image"] = checked(segment.get("image"))
+        segment["shots"] = [checked(s) for s in (segment.get("shots") or []) if isinstance(s, str)]
+        if segment.get("style") == "report":
+            segment["headline"] = segment.get("headline") or segment.get("screen") or story["title"]
+        elif segment is not segments[0]:
+            segment["screen"] = ""
+        segment["shots"] = [s for s in (segment.get("shots") or []) if isinstance(s, str)][:2]
+    script = writer.enforce_rules(script)
+    script["story"] = story
+    return script
+
+
+def send_for_approval(reel, script, date):
+    token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    if not token or not chat:
+        print("Telegram secrets not set, skipping the approval message.")
+        return
+    base = f"https://api.telegram.org/bot{token}"
+    buttons = {"inline_keyboard": [[{"text": "✅ Post it", "callback_data": f"reel:post:{date}"},
+                                    {"text": "❌ Skip", "callback_data": f"reel:skip:{date}"}]]}
+    with open(reel, "rb") as video:
+        requests.post(f"{base}/sendVideo", timeout=300, files={"video": video}, data={
+            "chat_id": chat, "supports_streaming": "true",
+            "caption": f"Today's Reel: {script.get('title', '')}\n\nTap Post it and it goes live on Facebook "
+                       "and Instagram within a few minutes. Skip and nothing is posted.",
+            "reply_markup": json.dumps(buttons),
+        }).raise_for_status()
+    requests.post(f"{base}/sendMessage", timeout=60, data={
+        "chat_id": chat, "text": script["caption"][:4096], "disable_web_page_preview": "true",
+    }).raise_for_status()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--no-notify", action="store_true")
+    parser.add_argument("--script", help="Render this script JSON instead of writing one (it may include a story)")
+    args = parser.parse_args()
+
+    config = yaml.safe_load((ROOT / "config.yaml").read_text())
+    date = f"{dt.datetime.now(dt.UTC):%Y-%m-%d}"
+    if args.script:
+        script = writer.enforce_rules(json.loads(Path(args.script).read_text()))
+    else:
+        script = write_script(todays_stories(config), config["ai"]["model"])
+    out_dir = ROOT / "out" / f"{date}-reel"
+    photos = webphotos.WebPhotoPicker(out_dir, script.get("story"))
+    reel = run.build(script, config, out_dir, photos=photos)
+    (out_dir / "status.json").write_text(json.dumps({"date": date, "title": script.get("title", ""),
+                                                     "caption": script["caption"], "state": "waiting"}, indent=2))
+    print(f"Reel ready: {reel}")
+    if not args.no_notify:
+        send_for_approval(reel, script, date)
+
+
+if __name__ == "__main__":
+    main()

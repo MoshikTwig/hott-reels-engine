@@ -6,7 +6,7 @@ on:
       action:
         description: discover = only look around, build = create the webhook and scenario and switch it on
         type: choice
-        options: [discover, build, activate, clock]
+        options: [discover, build, activate, clock, reels]
         default: discover
 
 permissions:
@@ -49,3 +49,7 @@ jobs:
       - name: Let Make start for the GitHub workflows
         if: ${{ inputs.action == 'clock' }}
         run: python -m engine.make clock
+
+      - name: Add the Reel route
+        if: ${{ inputs.action == 'reels' }}
+        run: python -m engine.make reels

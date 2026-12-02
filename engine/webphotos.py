@@ -1,0 +1,202 @@
+"""Find photos for a story on the open web: the article's own pictures first, then an image search.
+
+A segment asks for a photo with "Name | extra words", for example "Bronson Reed | Raw". The name decides
+whose photo it must be: image search results only count when their title names that person, and every
+photo must clearly show a face. Search results are often other wrestlers from the same show, so this
+check matters more than anything else.
+
+python -m engine.webphotos "Bronson Reed | WWE Raw"   # try a search and save what it finds in out/photos-test/
+"""
+
+import hashlib
+import html
+import json
+import re
+import sys
+from pathlib import Path
+from urllib.parse import urljoin
+
+import requests
+
+from engine import render
+
+HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                         "(KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+           "Accept-Language": "en-US,en;q=0.9"}
+MIN_SIDE = 500
+# Thumbnails of videos, memes and pinboards: usually covered in someone else's text and logos.
+SKIP_HOSTS = ("ytimg.com", "youtube.com", "pinimg.com", "pinterest.", "tiktok", "fbcdn", "instagram",
+              "twimg.com", "redd.it", "reddit", "memes", "imgflip", "shutterstock", "alamy", "dreamstime",
+              "gettyimages.com/detail", "lookaside", "x.com", "/products/", "ebay", "etsy", "amazon",
+              "signedbysuperstars", "retrowrestling", "/shop/", "walmart", "fanatics", "sportsmemorabilia")
+SKIP_WORDS = ("logo", "meme", "poster", "card", "funko", "figure", "toy", "shirt", "merch", "wallpaper",
+              "drawing", "cartoon", "render", "ai generated", "vs.png", "thumbnail", "signed", "autograph",
+              "8x10", "memorabilia", "for sale", "price")
+
+
+def _words(name):
+    return [w.lower() for w in re.findall(r"[A-Za-z0-9']{3,}", name)]
+
+
+def names_person(text, name):
+    """True when the text names the person: their full name, or their last name for two-word names."""
+    text = (text or "").lower()
+    words = _words(name)
+    if not words:
+        return False
+    if " ".join(words) in re.sub(r"[^a-z0-9' ]+", " ", text):
+        return True
+    return len(words) >= 2 and all(w in text for w in words)
+
+
+def article_images(link):
+    """Big photos from the story's own page: the share image, then pictures in the article."""
+    try:
+        page = requests.get(link, headers=HEADERS, timeout=30)
+        page.raise_for_status()
+    except requests.RequestException as error:
+        print(f"Could not open {link}: {error}")
+        return []
+    text = page.text
+    urls = []
+    for pattern in (r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)',
+                    r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']',
+                    r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)'):
+        urls += re.findall(pattern, text, re.I)
+    body = re.search(r"<article.*?</article>", text, re.S | re.I)
+    for tag in re.findall(r"<img[^>]+>", body.group(0) if body else text, re.I)[:30]:
+        src = re.search(r'(?:data-src|data-lazy-src|src)=["\']([^"\']+)', tag)
+        if src and not re.search(r"avatar|logo|icon|emoji|gravatar|sprite|\.svg|\.gif", src.group(1), re.I):
+            urls.append(src.group(1))
+    return [urljoin(link, html.unescape(u)) for u in dict.fromkeys(urls)]
+
+
+def bing(query, count=40):
+    """Image search results as (image url, title). Bing's image page holds them as JSON in each tile."""
+    try:
+        page = requests.get("https://www.bing.com/images/async", headers=HEADERS, timeout=30, params={
+            "q": query, "first": 0, "count": count, "qft": "+filterui:imagesize-large", "adlt": "strict",
+            "mmasync": 1})
+        page.raise_for_status()
+    except requests.RequestException as error:
+        print(f"Image search failed for {query!r}: {error}")
+        return []
+    results = []
+    for blob in re.findall(r'\bm="(\{[^"]+\})"', page.text):
+        try:
+            data = json.loads(html.unescape(blob))
+        except ValueError:
+            continue
+        if data.get("murl"):
+            results.append((data["murl"], f"{data.get('t', '')} {data.get('desc', '')} {data.get('purl', '')}"))
+    return results
+
+
+def duckduckgo(query, count=40):
+    """Backup search, used when Bing returns nothing."""
+    try:
+        token_page = requests.get("https://duckduckgo.com/", params={"q": query, "iax": "images", "ia": "images"},
+                                  headers=HEADERS, timeout=30)
+        vqd = re.search(r'vqd=["\']?([\d-]+)', token_page.text)
+        if not vqd:
+            return []
+        page = requests.get("https://duckduckgo.com/i.js", headers={**HEADERS, "Referer": "https://duckduckgo.com/"},
+                            timeout=30, params={"l": "us-en", "o": "json", "q": query, "vqd": vqd.group(1),
+                                                "f": ",size:Large,,,,", "p": "1"})
+        page.raise_for_status()
+        return [(r["image"], f"{r.get('title', '')} {r.get('url', '')}") for r in page.json().get("results", [])][:count]
+    except (requests.RequestException, ValueError, KeyError) as error:
+        print(f"Backup image search failed for {query!r}: {error}")
+        return []
+
+
+def _usable(url, title):
+    low = (url + " " + title).lower()
+    return not any(h in url.lower() for h in SKIP_HOSTS) and not any(w in low for w in SKIP_WORDS)
+
+
+class WebPhotoPicker:
+    """Same job as images.PhotoPicker, but for news: photos from the article and the web."""
+
+    def __init__(self, workdir, story=None):
+        self.workdir = Path(workdir)
+        self.workdir.mkdir(parents=True, exist_ok=True)
+        self.story = story or {}
+        self.cache = {}
+        self.used_urls, self.used_hashes = set(), set()
+        self.last = None
+        self.best = {}
+        self.article = None
+
+    def _article_candidates(self, name):
+        if self.article is None:
+            self.article = article_images(self.story["link"]) if self.story.get("link") else []
+        # The story's photos belong to the story; they can only stand in for the person it is about.
+        if names_person(self.story.get("title", "") + " " + self.story.get("summary", ""), name):
+            return [(u, "article") for u in self.article]
+        return []
+
+    def _candidates(self, name, query):
+        key = (name, query)
+        if key not in self.cache:
+            found = self._article_candidates(name)
+            for q in dict.fromkeys([f"{name} {query}".strip(), f"{name} wrestler", name]):
+                hits = bing(q) or duckduckgo(q)
+                print(f"Search {q!r}: {len(hits)} results, "
+                      f"{sum(names_person(t, name) for _, t in hits)} name {name}")
+                hits = [(u, t) for u, t in hits if names_person(t, name) and _usable(u, t)]
+                # Photos of two people ("X vs Y", "X and Y") may show the other one, so they go last.
+                hits.sort(key=lambda hit: bool(re.search(r"\bvs\.?\b|\bversus\b| & | and |\bwith\b", hit[1], re.I)))
+                found += hits
+                if len(found) >= 12:
+                    break
+            self.cache[key] = found
+        return self.cache[key]
+
+    def photo_for(self, wanted, index, reuse=False):
+        if not wanted:
+            return self.last
+        name, _, query = (part.strip() for part in wanted.partition("|"))
+        if reuse and wanted in self.best:
+            return self.best[wanted]
+        path = self.workdir / f"photo_{index}.jpg"
+        tries = 0
+        for url, title in self._candidates(name, query):
+            if url in self.used_urls or tries >= 10:
+                continue
+            tries += 1
+            self.used_urls.add(url)
+            try:
+                response = requests.get(url, headers=HEADERS, timeout=25)
+                response.raise_for_status()
+            except requests.RequestException:
+                continue
+            digest = hashlib.md5(response.content).hexdigest()
+            if digest in self.used_hashes:
+                continue
+            path.write_bytes(response.content)
+            try:
+                from PIL import Image
+                with Image.open(path) as img:
+                    if min(img.size) < MIN_SIDE:
+                        continue
+            except OSError:
+                continue
+            if render.cv2 is not None and not render.has_face(path):
+                continue
+            self.used_hashes.add(digest)
+            self.last = path
+            self.best.setdefault(wanted, path)
+            print(f"Photo {index} for {name}: {url[:90]}")
+            return path
+        print(f"No new web photo for {wanted!r}, reusing the previous one.")
+        return self.last
+
+    def credit_line(self):
+        return ""  # daily posts never name a source
+
+
+if __name__ == "__main__":
+    picker = WebPhotoPicker(Path("out/photos-test"))
+    for i in range(4):
+        picker.photo_for(sys.argv[1], i)
