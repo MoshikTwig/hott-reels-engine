@@ -421,7 +421,7 @@ def _ass_time(seconds):
     return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
 
 
-def captions_ass(words, path, brand, max_words=2):
+def captions_ass(words, path, brand, max_words=2, y=1300):
     """Big word-by-word captions: groups of up to 2 words, the spoken word lit in gold and popping in."""
     r, g, b = _hex(brand["gold"])
     gold = f"&H00{b:02X}{g:02X}{r:02X}"
@@ -445,7 +445,7 @@ def captions_ass(words, path, brand, max_words=2):
         current[1] = following[0]
     events = [
         f"Dialogue: 0,{_ass_time(start)},{_ass_time(end)},Pop,,0,0,0,,"
-        f"{{\\pos(540,1300)\\fscx122\\fscy122\\t(0,110,\\fscx100\\fscy100)}}{text}"
+        f"{{\\pos(540,{y})\\fscx122\\fscy122\\t(0,110,\\fscx100\\fscy100)}}{text}"
         for start, end, text in timed
     ]
     path.write_text(

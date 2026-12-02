@@ -23,12 +23,34 @@ def _plain(text):
 
 
 def search(query, limit=20):
-    """Return candidate photos for a query, best first. Tries the exact name first."""
+    """Return candidate photos for a query, best first. The person's own Commons category
+    comes first, because a plain search often returns other wrestlers from the same show."""
+    results = _category(query)
+    if results:
+        return results
     for text in (f'"{query}"', query):
         results = _search(text, query, limit)
         if results:
             return results
     return []
+
+
+def _category(query):
+    params = {
+        "action": "query", "format": "json", "generator": "categorymembers",
+        "gcmtitle": f"Category:{query}", "gcmtype": "file", "gcmlimit": 50,
+        "prop": "imageinfo", "iiprop": "url|size|extmetadata|mime", "iiurlwidth": 1600,
+    }
+    try:
+        return _rank(_pages(params), query, min_side=450)
+    except requests.RequestException:
+        return []
+
+
+def _pages(params):
+    response = requests.get(API, params=params, headers=HEADERS, timeout=30)
+    response.raise_for_status()
+    return response.json().get("query", {}).get("pages", {}).values()
 
 
 def _search(text, query, limit):
@@ -37,9 +59,10 @@ def _search(text, query, limit):
         "gsrsearch": f"{text} filetype:bitmap", "gsrnamespace": 6, "gsrlimit": limit,
         "prop": "imageinfo", "iiprop": "url|size|extmetadata|mime", "iiurlwidth": 1600,
     }
-    response = requests.get(API, params=params, headers=HEADERS, timeout=30)
-    response.raise_for_status()
-    pages = response.json().get("query", {}).get("pages", {}).values()
+    return _rank(_pages(params), query)
+
+
+def _rank(pages, query, min_side=700):
     name_words = [w.lower() for w in re.findall(r"[A-Za-z]{3,}", query)]
     results = []
     for page in pages:
@@ -48,7 +71,7 @@ def _search(text, query, limit):
         meta = info.get("extmetadata", {})
         if info.get("mime") not in ("image/jpeg", "image/png"):
             continue
-        if info.get("width", 0) < 700 or info.get("height", 0) < 700:
+        if info.get("width", 0) < min_side or info.get("height", 0) < min_side:
             continue
         if any(word in title.lower() for word in SKIP_WORDS):
             continue

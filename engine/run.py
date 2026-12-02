@@ -89,7 +89,7 @@ def build(script, config, out_dir):
         ass = None
         if i < len(segments) - 1 and segment.get("style") != "quote":
             ass = out_dir / f"captions_{i}.ass"
-            render.captions_ass(words, ass, brand)
+            render.captions_ass(words, ass, brand, y=1560 if segment.get("style") == "report" else 1300)
         part = out_dir / f"part_{i}.mp4"
         render.segment_video(frame, overlay, audio, seconds, part, video["fps"], i, ass,
                              look=None if segment.get("images") else era,
