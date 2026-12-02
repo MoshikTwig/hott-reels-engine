@@ -51,7 +51,7 @@ def make_script(fmt, config):
     return script, mark
 
 
-def build(script, config, out_dir):
+def build(script, config, out_dir, photos=None):
     brand, video = config["brand"], config["video"]
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -64,7 +64,7 @@ def build(script, config, out_dir):
         print(f"Voice {narrator['name']} failed ({error}); using {config['voice']['name']} instead.")
         clips = voice.narrate(segments, out_dir, config["voice"]["name"], config["voice"]["rate"])
     bg = render.background(video["width"], video["height"], brand)
-    photos = images.PhotoPicker(out_dir)
+    photos = photos or images.PhotoPicker(out_dir)
     parts = []
     previous_era = None
     for i, (segment, (audio, seconds, words)) in enumerate(zip(segments, clips)):

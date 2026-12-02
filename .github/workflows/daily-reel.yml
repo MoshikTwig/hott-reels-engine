@@ -1,0 +1,83 @@
+name: Daily Reel
+
+# Makes "The Real Reason" Reel from today's top story and sends it to Telegram with Post / Skip buttons.
+# Nothing is posted until the Post button is tapped (see reel-approval.yml).
+on:
+  push:   # test renders from work branches (never sent to Telegram)
+    branches: ["claude/**"]
+    paths: ["engine/reel.py", "engine/webphotos.py", ".github/workflows/daily-reel.yml"]
+  schedule:
+    - cron: "20 6 * * *"   # 08:20 Israel time, after the morning news batch
+  workflow_dispatch:
+    inputs:
+      notify:
+        description: Send it to Telegram for approval
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-reel
+
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -r requirements.txt
+          for f in anton/Anton-Regular archivoblack/ArchivoBlack-Regular; do
+            curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o "assets/fonts/$(basename $f).ttf" \
+              "https://github.com/google/fonts/raw/main/ofl/$f.ttf"
+          done
+
+      - name: Make the Reel
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python -m engine.reel --no-notify
+
+      # The video goes up first, so the Post button always finds it.
+      - name: Put it on the reel-queue branch
+        run: |
+          rm -rf "$RUNNER_TEMP/rq" && mkdir "$RUNNER_TEMP/rq" && cp -r out/*-reel "$RUNNER_TEMP/rq/"
+          cd "$RUNNER_TEMP/rq" && find . -name 'frame_*' -delete
+          git init -q -b reel-queue && git add .
+          git -c user.name=reels-engine -c user.email=reels-engine@users.noreply.github.com commit -qm "Today's Reel"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" reel-queue
+
+      - name: Send it to Telegram
+        if: ${{ github.event_name == 'schedule' || inputs.notify }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python - <<'PY'
+          import json, glob
+          from pathlib import Path
+          from engine import reel
+          folder = Path(sorted(glob.glob("out/*-reel"))[-1])
+          script = json.loads((folder / "script.json").read_text())
+          reel.send_for_approval(folder / "reel.mp4", script, folder.name.removesuffix("-reel"))
+          PY
+
+      - name: Share a preview on the reel-previews branch
+        if: ${{ !cancelled() }}
+        run: |
+          cd out
+          git init -q -b reel-previews
+          git add .
+          git -c user.name=reels-engine -c user.email=reels-engine@users.noreply.github.com commit -qm "Daily Reel preview"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" reel-previews

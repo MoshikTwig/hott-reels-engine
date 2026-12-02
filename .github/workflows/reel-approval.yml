@@ -1,0 +1,46 @@
+name: Reel approval
+
+# Reads the Post / Skip buttons under the daily Reel in Telegram, and posts an approved Reel through Make.
+on:
+  schedule:
+    - cron: "*/10 4-21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: reel-approval
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - run: pip install requests
+
+      - name: Get today's Reel
+        run: git clone -q --depth 1 -b reel-queue "https://github.com/${{ github.repository }}" reel-queue || mkdir reel-queue
+
+      - id: buttons
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MAKE_API_TOKEN: ${{ secrets.MAKE_API_TOKEN }}
+          MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
+          REELS_VIA_MAKE: ${{ vars.REELS_VIA_MAKE }}
+        run: python -m engine.reelpost --queue reel-queue
+
+      - name: Remember the decision
+        if: ${{ steps.buttons.outputs.changed == 'true' }}
+        run: |
+          cd reel-queue
+          git add -A
+          git -c user.name=reels-engine -c user.email=reels-engine@users.noreply.github.com commit -qm "Reel decision"
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" reel-queue
