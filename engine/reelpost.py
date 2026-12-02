@@ -25,11 +25,18 @@ def _telegram(method, **data):
 
 def taps():
     """New button taps on our Reel messages, as (callback id, action, date, message). Confirms them with Telegram."""
+    hook = _telegram("getWebhookInfo") or {}
+    if hook.get("url"):
+        print("This bot has a webhook set, so button taps go there instead of to getUpdates.")
     updates = _telegram("getUpdates", timeout=0, allowed_updates=json.dumps(["callback_query", "message"]))
+    print(f"Telegram updates waiting: {len(updates or [])}, pending on the bot: {hook.get('pending_update_count')}")
     found = []
     chat = str(os.environ.get("TELEGRAM_CHAT_ID", ""))
     for update in updates or []:
         query = update.get("callback_query")
+        if query:
+            same_chat = str(query.get("message", {}).get("chat", {}).get("id")) == chat
+            print(f"  button tap: {query.get('data')!r} (from the posting chat: {same_chat})")
         if not query or str(query.get("message", {}).get("chat", {}).get("id")) != chat:
             continue
         parts = (query.get("data") or "").split(":")
