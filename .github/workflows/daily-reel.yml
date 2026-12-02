@@ -14,6 +14,9 @@ on:
       story:
         description: Only use a story whose title contains this text (optional)
         default: ""
+      script:
+        description: Render this script file instead of writing one (optional)
+        default: ""
       send_existing:
         description: Don't make a new Reel, send the one already waiting on the reel-queue branch
         type: boolean
@@ -53,7 +56,8 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           STORY: ${{ inputs.story }}
-        run: python -m engine.reel --no-notify ${STORY:+--story "$STORY"}
+          SCRIPT: ${{ inputs.script }}
+        run: python -m engine.reel --no-notify ${STORY:+--story "$STORY"} ${SCRIPT:+--script "$SCRIPT"}
 
       - name: Use the Reel already waiting
         if: ${{ inputs.send_existing }}

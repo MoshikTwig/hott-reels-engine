@@ -1,0 +1,50 @@
+{
+  "title": "The real reason Raw had no Bronson Reed tribute",
+  "main_person": "Bronson Reed",
+  "segments": [
+    {
+      "voice": "This is the real reason Raw gave Bronson Reed no tribute.",
+      "screen": "THE REAL REASON RAW SKIPPED HIS TRIBUTE",
+      "pointer": true,
+      "image": "Bronson Reed | tribute",
+      "shots": ["Bronson Reed | Raw"]
+    },
+    {
+      "voice": "Raw aired just three days after his passing, without a single mention of him.",
+      "image": "Bronson Reed | ring",
+      "shots": ["Bronson Reed | entrance", "Bronson Reed | WWE"]
+    },
+    {
+      "voice": "Ariel Helwani reported what WWE officials told him: Reed had already been honored enough.",
+      "style": "report",
+      "tag": "REPORT",
+      "headline": "WWE officials: Bronson Reed was already honored enough",
+      "highlight": "Bronson Reed",
+      "image": "Bronson Reed | smiling",
+      "shots": ["Ariel Helwani | reporter"]
+    },
+    {
+      "voice": "But Bryan Alvarez says people inside the company don't believe that explanation.",
+      "stamp": "REPORTEDLY",
+      "image": "Bronson Reed | match",
+      "shots": ["Bronson Reed | promo"]
+    },
+    {
+      "voice": "Some reports blamed possible legal action. Helwani disputes those reports.",
+      "image": "Bronson Reed | backstage",
+      "shots": ["Bronson Reed | celebration"]
+    },
+    {
+      "voice": "Honored enough, or a terrible look? Comment one or two.",
+      "screen": "HONORED ENOUGH OR A BAD LOOK?",
+      "vote": ["Honored enough", "Bad look"]
+    }
+  ],
+  "caption": "THE REAL REASON RAW HAD NO BRONSON REED TRIBUTE\n\nRaw aired three days after his passing without a word about him. WWE officials told Ariel Helwani that Reed had already been honored enough, but Bryan Alvarez says people inside the company don't believe that explanation. Some reports pointed to possible legal action, which Helwani disputes.\n\nHonored enough, or a terrible look? Comment 1 for honored enough, 2 for bad look.\n\n#HeadOfTheTableTalk #BronsonReed #WWE #Raw #WrestlingNews",
+  "story": {
+    "title": "Ariel Helwani Disputes Bronson Reed/WWE Lawsuit Reports, Reveals What WWE Officials Told Him About Lack Of Raw Tribute",
+    "summary": "WWE has come under heavy criticism for the lack of acknowledgment of Bronson Reed during the November 30 episode of Raw.",
+    "link": "https://wrestlingheadlines.com/ariel-helwani-disputes-bronson-reed-wwe-lawsuit-reports-reveals-what-wwe-officials-told-him-about-lack-of-raw-tribute/",
+    "source": "Wrestling Headlines"
+  }
+}
