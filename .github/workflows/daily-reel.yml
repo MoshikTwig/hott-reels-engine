@@ -2,9 +2,8 @@ name: Daily Reel
 
 # Makes "The Real Reason" Reel from today's top story and sends it to Telegram with Post / Skip buttons.
 # Nothing is posted until the Post button is tapped (see reel-approval.yml).
+# The morning news run starts it when it finishes (GitHub's own timer hardly ever fires here); Tick is the backup.
 on:
-  schedule:
-    - cron: "20 6 * * *"   # 08:20 Israel time, after the morning news batch
   workflow_dispatch:
     inputs:
       notify:
@@ -24,6 +23,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: daily-reel
@@ -76,7 +76,8 @@ jobs:
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" reel-queue
 
       - name: Send it to Telegram
-        if: ${{ github.event_name == 'schedule' || inputs.notify }}
+        id: sent
+        if: ${{ inputs.notify }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -89,6 +90,12 @@ jobs:
           script = json.loads((folder / "script.json").read_text())
           reel.send_for_approval(folder / "reel.mp4", script, folder.name.removesuffix("-reel"))
           PY
+
+      - name: Listen for the Post or Skip tap
+        if: ${{ steps.sent.outcome == 'success' }}
+        run: gh workflow run reel-approval.yml -f wait=300
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Share a preview on the reel-previews branch
         if: ${{ !cancelled() && !inputs.send_existing }}

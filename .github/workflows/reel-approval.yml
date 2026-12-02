@@ -1,11 +1,15 @@
 name: Reel approval
 
 # Reads the Post / Skip buttons under the daily Reel in Telegram, and posts an approved Reel through Make.
+# The daily Reel run starts it right after sending the Reel, and it listens for the tap for up to 5 hours,
+# so a tap is acted on within a minute. Tick starts a quick check later in the day as a backup.
+# (GitHub's own timer hardly ever fires for this repository, so nothing here relies on it.)
 on:
-  schedule:
-    - cron: "*/10 4-21 * * *"
   workflow_dispatch:
     inputs:
+      wait:
+        description: Keep listening for the tap this many minutes (0 = check once)
+        default: "0"
       post:
         description: Post the waiting Reel of this date (YYYY-MM-DD) without a button tap
         default: ""
@@ -19,7 +23,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v5
 
@@ -39,7 +43,10 @@ jobs:
           MAKE_API_TOKEN: ${{ secrets.MAKE_API_TOKEN }}
           MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
           POST_DATE: ${{ inputs.post }}
-        run: python -m engine.reelpost --queue reel-queue ${POST_DATE:+--post "$POST_DATE"}
+          WAIT: ${{ inputs.wait }}
+        run: |
+          if [ -n "$POST_DATE" ]; then python -m engine.reelpost --queue reel-queue --post "$POST_DATE"
+          else python -m engine.reelpost --queue reel-queue --wait "${WAIT:-0}"; fi
 
       - name: Remember the decision
         if: ${{ steps.buttons.outputs.changed == 'true' }}

@@ -1,6 +1,7 @@
 """Act on the Post / Skip buttons under the daily Reel in Telegram, and post an approved Reel through Make.
 
 python -m engine.reelpost --queue reel-queue   # read new button taps; post or skip; update status.json
+python -m engine.reelpost --queue reel-queue --wait 300   # listen for the tap for 5 hours and act at once
 
 The Reel waits on the reel-queue branch (out/<date>-reel/), which is public, so Make can fetch the video.
 """
@@ -23,13 +24,24 @@ def _telegram(method, **data):
     return response.json().get("result")
 
 
-def taps():
+def _poll(wait):
+    """getUpdates, holding the connection open up to `wait` seconds until something arrives."""
+    token = os.environ["TELEGRAM_BOT_TOKEN"]
+    response = requests.post(f"https://api.telegram.org/bot{token}/getUpdates", timeout=wait + 30, data={
+        "timeout": wait, "allowed_updates": json.dumps(["callback_query", "message"])})
+    response.raise_for_status()
+    return response.json().get("result")
+
+
+def taps(wait=0):
     """New button taps on our Reel messages, as (callback id, action, date, message). Confirms them with Telegram."""
-    hook = _telegram("getWebhookInfo") or {}
-    if hook.get("url"):
-        print("This bot has a webhook set, so button taps go there instead of to getUpdates.")
-    updates = _telegram("getUpdates", timeout=0, allowed_updates=json.dumps(["callback_query", "message"]))
-    print(f"Telegram updates waiting: {len(updates or [])}, pending on the bot: {hook.get('pending_update_count')}")
+    if not wait:
+        hook = _telegram("getWebhookInfo") or {}
+        if hook.get("url"):
+            print("This bot has a webhook set, so button taps go there instead of to getUpdates.")
+    updates = _poll(wait)
+    if updates or not wait:
+        print(f"Telegram updates waiting: {len(updates or [])}")
     found = []
     for update in updates or []:
         query = update.get("callback_query")
@@ -83,9 +95,9 @@ def _make_result():
     return f"failed: {str(error)[:300]}"
 
 
-def handle(queue):
+def handle(queue, wait=0):
     changed = False
-    for callback_id, action, date, message in taps():
+    for callback_id, action, date, message in taps(wait):
         status_file = queue / f"{date}-reel" / "status.json"
         status = json.loads(status_file.read_text()) if status_file.exists() else None
         if not status:
@@ -139,12 +151,36 @@ def post_now(queue, date):
     return True
 
 
+def wait_for_tap(queue, minutes):
+    """Stay up to `minutes` and act on the tap the moment it comes, until no Reel is waiting any more."""
+    import time
+    end = time.time() + minutes * 60
+    changed = False
+    while time.time() < end:
+        waiting = [f for f in queue.glob("*-reel/status.json") if json.loads(f.read_text()).get("state") == "waiting"]
+        if not waiting:
+            print("No Reel is waiting for a tap.")
+            break
+        try:
+            changed = handle(queue, wait=50) or changed
+        except requests.RequestException as error:  # a network hiccup must not end the wait
+            print(f"Telegram didn't answer: {error}")
+            time.sleep(30)
+    return changed
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--queue", type=Path, default=Path("reel-queue"))
     parser.add_argument("--post", help="Post the waiting Reel of this date (YYYY-MM-DD) without a button tap")
+    parser.add_argument("--wait", type=int, default=0, help="Keep listening for the tap this many minutes")
     args = parser.parse_args()
-    changed = post_now(args.queue, args.post) if args.post else handle(args.queue)
+    if args.post:
+        changed = post_now(args.queue, args.post)
+    elif args.wait:
+        changed = wait_for_tap(args.queue, args.wait)
+    else:
+        changed = handle(args.queue)
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
             out.write(f"changed={'true' if changed else 'false'}\n")
