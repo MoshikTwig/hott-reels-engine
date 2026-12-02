@@ -6,7 +6,7 @@ on:
       action:
         description: discover = only look around, build = create the webhook and scenario and switch it on
         type: choice
-        options: [discover, build, activate, clock, reels]
+        options: [discover, build, activate, clock, reels, usage]
         default: discover
 
 permissions:
@@ -36,7 +36,12 @@ jobs:
       - run: pip install -r requirements.txt
 
       - name: Look around Make
+        if: ${{ inputs.action != 'usage' }}
         run: python -m engine.make discover
+
+      - name: Show this month's Make credits
+        if: ${{ inputs.action == 'usage' }}
+        run: python -m engine.make usage
 
       - name: Build and switch on the scenario
         if: ${{ inputs.action == 'build' }}
