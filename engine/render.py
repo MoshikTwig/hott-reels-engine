@@ -513,6 +513,7 @@ def segment_video(base_path, layer_path, audio_path, seconds, out_path, fps, ind
          "-i", str(audio_path), "-filter_complex", graph, "-map", "[v]", "-map", f"{A}:a",
          "-af", f"apad=pad_dur={PAD_SECONDS}", "-t", f"{seconds + PAD_SECONDS:.2f}",
          "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-r", str(fps),
+         "-maxrate", "4500k", "-bufsize", "9000k", "-g", str(fps * 2),
          "-c:a", "aac", "-ar", "44100", "-ac", "2", str(out_path)],
         check=True,
     )
@@ -562,13 +563,16 @@ def assemble(segment_paths, out_path, music=None, music_volume=0.12, cuts=None):
         )
         subprocess.run(
             ["ffmpeg", "-y", "-v", "error", "-i", str(joined), "-filter_complex", graph,
-             "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", str(out_path)],
+             "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2",
+             "-b:a", "128k", "-movflags", "+faststart", str(out_path)],
             check=True,
         )
         joined.unlink()
         return
     if not music:
-        joined.replace(out_path)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(joined), "-c", "copy", "-movflags", "+faststart",
+                        str(out_path)], check=True)
+        joined.unlink()
         return
     subprocess.run(
         ["ffmpeg", "-y", "-v", "error", "-i", str(joined), "-stream_loop", "-1", "-i", str(music),

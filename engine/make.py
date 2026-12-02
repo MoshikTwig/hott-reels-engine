@@ -368,9 +368,79 @@ def clock():
                      "so posts no longer wait on GitHub's late timer.")
 
 
+def add_reels():
+    """Give the posting scenario a second route for Reels, next to the photo route, which stays exactly as it is.
+
+    Photo posts (no "type") take route 1. Payloads with "type": "reel" take route 2: Facebook Pages
+    "Publish a Reel" (uploadAReel) and Instagram "Create a reel post" (CreateAReelPost), both from video_url.
+    Test samples (test=true) still stop before anything is posted.
+    """
+    from engine import notify
+    make = Make()
+    team = make.team_id()
+    scenario = next((sc for sc in make.call("GET", "/scenarios", params={"teamId": team})["scenarios"]
+                     if sc["name"] == SCENARIO_NAME), None)
+    if not scenario:
+        raise MakeError("The posting scenario doesn't exist.")
+    flow = make.call("GET", f"/scenarios/{scenario['id']}/blueprint")["response"]["blueprint"]["flow"]
+    modules = list(_walk(flow))
+    hook = next(m for m in modules if m["module"] == "gateway:CustomWebHook")
+    fb_photo = next(m for m in modules if m["module"] == f"{FACEBOOK_APP}:CreatePostWithPhotos")
+    ig_photo = next(m for m in modules if m["module"] == f"{INSTAGRAM_APP}:CreatePostPhoto")
+    page_id, account_id = fb_photo["mapper"]["page_id"], ig_photo["mapper"]["accountId"]
+    if not (page_id and account_id):
+        raise MakeError("The photo route has no Page or Instagram account picked.")
+    print(f"Keeping Page {page_id} and Instagram account {account_id} from the photo route.")
+
+    def cond(*pairs):
+        return [[{"a": a, "o": o, "b": b} for a, o, b in pairs]]
+
+    fb_photo = {**fb_photo, "id": 2, "metadata": {"designer": {"x": 600, "y": -150}},
+                "filter": {"name": "Photo posts", "conditions": cond(("{{1.test}}", "boolean:equal", "false"),
+                                                                     ("{{1.type}}", "text:notequal", "reel"))}}
+    ig_photo = {**ig_photo, "id": 3, "metadata": {"designer": {"x": 900, "y": -150}}}
+    ig_photo.pop("filter", None)
+    fb_reel = {"id": 5, "module": f"{FACEBOOK_APP}:uploadAReel", "version": fb_photo.get("version", 6),
+               "parameters": dict(fb_photo["parameters"]),
+               "mapper": {"page_id": page_id, "uploadMethod": "url", "url": "{{1.video_url}}",
+                          "description": "{{1.caption}}", "title": "{{1.headline}}"},
+               "filter": {"name": "Reels", "conditions": cond(("{{1.test}}", "boolean:equal", "false"),
+                                                              ("{{1.type}}", "text:equal", "reel"))},
+               "metadata": {"designer": {"x": 600, "y": 150}}}
+    ig_reel = {"id": 6, "module": f"{INSTAGRAM_APP}:CreateAReelPost", "version": ig_photo.get("version", 1),
+               "parameters": dict(ig_photo["parameters"]),
+               "mapper": {"accountId": account_id, "video_url": "{{1.video_url}}", "caption": "{{1.caption}}",
+                          "share_to_feed": True},
+               "metadata": {"designer": {"x": 900, "y": 150}}}
+    router = {"id": 4, "module": "builtin:BasicRouter", "version": 1, "mapper": None,
+              "metadata": {"designer": {"x": 300, "y": 0}},
+              "routes": [{"flow": [fb_photo, ig_photo]}, {"flow": [fb_reel, ig_reel]}]}
+    blueprint = {"name": SCENARIO_NAME, "flow": [hook, router], "metadata": {
+        "version": 1, "scenario": {"roundtrips": 1, "maxErrors": 3, "autoCommit": True, "sequential": True}}}
+    make.call("PATCH", f"/scenarios/{scenario['id']}", json={"blueprint": json.dumps(blueprint)})
+    after = make.call("GET", f"/scenarios/{scenario['id']}")["scenario"]
+    print(f"Scenario {scenario['id']} updated: active={after.get('isActive')} invalid={after.get('isinvalid')}")
+    for module in _walk(make.call("GET", f"/scenarios/{scenario['id']}/blueprint")["response"]["blueprint"]["flow"]):
+        print(f"  {module['module']} v{module.get('version')} filter={bool(module.get('filter'))}")
+    link = f"https://{make.zone}/{team}/scenarios/{scenario['id']}/edit"
+    notify.send_text("Make can now post Reels too: the posting scenario has a new Reel route next to the photo "
+                     f"route, which is unchanged. Reels only go out after you tap Post it.\n{link}")
+
+
+def last_run_status():
+    """The posting scenario's latest run: (status, error text). Status 1 means it worked."""
+    make = Make()
+    team = make.team_id()
+    scenario = next(sc for sc in make.call("GET", "/scenarios", params={"teamId": team})["scenarios"]
+                    if sc["name"] == SCENARIO_NAME)
+    logs = make.call("GET", f"/scenarios/{scenario['id']}/logs", params={"pg[limit]": 1, "pg[sortDir]": "desc"})
+    entry = (logs.get("scenarioLogs") or [{}])[0]
+    return entry.get("status"), entry.get("error") or "", entry.get("timestamp") or entry.get("imtId")
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["discover", "build", "activate", "clock"])
+    parser.add_argument("action", choices=["discover", "build", "activate", "clock", "reels"])
     parser.add_argument("--no-activate", action="store_true")
     args = parser.parse_args()
     try:
@@ -380,6 +450,8 @@ def main():
             activate()
         elif args.action == "clock":
             clock()
+        elif args.action == "reels":
+            add_reels()
         else:
             build(activate=not args.no_activate)
     except MakeError as error:
