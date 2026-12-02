@@ -5,8 +5,10 @@ import json
 
 from engine.make import Make, MakeError, _walk, FACEBOOK_APP, INSTAGRAM_APP
 
-CANDIDATES = [f"{FACEBOOK_APP}:{n}" for n in ("UploadVideo", "CreateVideo", "CreatePostWithVideo", "CreateReel")] + \
-             [f"{INSTAGRAM_APP}:{n}" for n in ("CreateReelPost", "CreatePostReel", "CreateReel", "CreatePostVideo")]
+import time
+
+CANDIDATES = [f"{INSTAGRAM_APP}:{n}" for n in ("CreateReelPost", "CreatePostReel", "CreateReel", "CreateReelsPost",
+                                               "CreatePostReels", "CreatePostVideo", "CreateVideoPost")]
 
 
 def templates(make):
@@ -45,7 +47,8 @@ def templates(make):
 
 def probe(make, team, conn):
     for name in CANDIDATES:
-        for version in (1, 2, 3, 4, 5, 6):
+        for version in (1, 2, 3, 4):
+            time.sleep(4)
             bp = {"name": "HOTT probe (delete me)", "flow": [{"id": 1, "module": name, "version": version,
                   "parameters": {"__IMTCONN__": conn}, "mapper": {}, "metadata": {"designer": {"x": 0, "y": 0}}}],
                   "metadata": {"version": 1, "scenario": {"roundtrips": 1, "maxErrors": 3, "autoCommit": True}}}
@@ -69,7 +72,13 @@ def probe(make, team, conn):
 def main():
     make = Make()
     team = make.team_id()
-    templates(make)
+    for path in ("/apps/facebook-pages", "/imt/apps/facebook-pages", "/apps/facebook-pages/modules",
+                 "/sdk/apps/facebook-pages", "/apps"):
+        try:
+            print(f"GET {path}: {json.dumps(make.call('GET', path))[:400]}")
+        except MakeError as error:
+            print(f"GET {path}: {str(error)[:150]}")
+        time.sleep(2)
     conns = sorted(c["id"] for c in make.connections(team) if c.get("accountName") == "facebook")
     probe(make, team, conns[0] if conns else None)
 

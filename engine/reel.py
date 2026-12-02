@@ -26,7 +26,10 @@ Rules:
 - Only use facts from the story given. Never invent names, dates, quotes, numbers or reasons. Summaries often stop
   mid-sentence with [...]: never guess how they continue. Unconfirmed claims say "reportedly" or name who reported it.
 - Never name a website or a news outlet. A reporter's name is fine.
-- If the story involves a death, an injury or a family tragedy, stay respectful and serious.
+- Never pick a story about the death of a child, a crime investigation or someone's family tragedy: this format
+  asks "why", and those are not stories to explain in a punchy video. Prefer stories about decisions, returns,
+  contracts, booking, absences, title changes and backstage reports.
+- If the story involves a wrestler's death or an injury, stay respectful and serious.
 - 5 or 6 segments, 70 to 90 words in total.
 - Segment 1 is the hook. Its voice starts with "This is the real reason" (or "Here's the real reason") and asks the
   question. Its "screen" is the same question in 4 to 8 words, in capitals, starting with THE REAL REASON.

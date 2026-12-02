@@ -27,9 +27,11 @@ MIN_SIDE = 500
 # Thumbnails of videos, memes and pinboards: usually covered in someone else's text and logos.
 SKIP_HOSTS = ("ytimg.com", "youtube.com", "pinimg.com", "pinterest.", "tiktok", "fbcdn", "instagram",
               "twimg.com", "redd.it", "reddit", "memes", "imgflip", "shutterstock", "alamy", "dreamstime",
-              "gettyimages.com/detail", "lookaside", "x.com")
+              "gettyimages.com/detail", "lookaside", "x.com", "/products/", "ebay", "etsy", "amazon",
+              "signedbysuperstars", "retrowrestling", "/shop/", "walmart", "fanatics", "sportsmemorabilia")
 SKIP_WORDS = ("logo", "meme", "poster", "card", "funko", "figure", "toy", "shirt", "merch", "wallpaper",
-              "drawing", "cartoon", "render", "ai generated", "vs.png", "thumbnail")
+              "drawing", "cartoon", "render", "ai generated", "vs.png", "thumbnail", "signed", "autograph",
+              "8x10", "memorabilia", "for sale", "price")
 
 
 def _words(name):
@@ -140,6 +142,8 @@ class WebPhotoPicker:
             found = self._article_candidates(name)
             for q in dict.fromkeys([f"{name} {query}".strip(), f"{name} wrestler", name]):
                 hits = bing(q) or duckduckgo(q)
+                print(f"Search {q!r}: {len(hits)} results, "
+                      f"{sum(names_person(t, name) for _, t in hits)} name {name}")
                 hits = [(u, t) for u, t in hits if names_person(t, name) and _usable(u, t)]
                 # Photos of two people ("X vs Y", "X and Y") may show the other one, so they go last.
                 hits.sort(key=lambda hit: bool(re.search(r"\bvs\.?\b|\bversus\b| & | and |\bwith\b", hit[1], re.I)))
