@@ -3,9 +3,6 @@ name: Daily Reel
 # Makes "The Real Reason" Reel from today's top story and sends it to Telegram with Post / Skip buttons.
 # Nothing is posted until the Post button is tapped (see reel-approval.yml).
 on:
-  push:   # test renders from work branches (never sent to Telegram)
-    branches: ["claude/**"]
-    paths: ["engine/reel.py", "engine/webphotos.py", ".github/workflows/daily-reel.yml"]
   schedule:
     - cron: "20 6 * * *"   # 08:20 Israel time, after the morning news batch
   workflow_dispatch:

@@ -8,6 +8,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 from pathlib import Path
 
 import requests
@@ -16,6 +17,9 @@ import yaml
 from engine import feeds, notify, run, webphotos, writer
 
 ROOT = Path(__file__).resolve().parent.parent
+NOT_PEOPLE = {"wwe", "aew", "tna", "roh", "nxt", "raw", "smackdown", "monday night raw", "friday night smackdown",
+              "dynamite", "collision", "netflix", "wrestlemania", "summerslam", "royal rumble", "survivor series",
+              "wwe universe", "wwe officials", "fans", "the fans", "crowd"}
 
 PROMPT = """You write short vertical videos for Head of the Table Talk, a wrestling news page on Facebook and Instagram.
 Format: THE REAL REASON. A 30-second explainer that answers the question behind today's story: why it happened,
@@ -41,10 +45,11 @@ Rules:
 - Every segment except the last has "image": the photo it needs, written "Ring Name | a few words of context",
   for example "Roman Reigns | entrance" or "CM Punk | promo". The name must be the real person the line is
   about, exactly as fans know them. Also give "shots": 1 or 2 more photos in the same format, so the picture changes
-  every 2 seconds. Mostly the main person of the story; other people only when the line is about them.
+  every 2 seconds. Always a real person named in the story, never a show, a company, a logo or an arena.
+  Mostly the main person of the story; other people only when the line is about them.
 - The last segment is a question to the viewer with two sides. Its "screen" is that question in capitals
-  (3 to 7 words), and "vote" is two short answers of 1 or 2 words each. Its voice ends with "Where do you stand?"
-  or a similar invitation. No "image".
+  (3 to 7 words), and "vote" is two short answers of 1 or 2 words each, without numbers. Its voice is at most
+  12 words: the question, then "Comment one or two." No "image".
 - "caption": a capitals headline, 1 or 2 short sentences of facts, "Comment 1 or 2" with what each means, then 4 or
   5 hashtags; the first is exactly #HeadOfTheTableTalk. No links, no website names.
 Return only JSON:
@@ -86,9 +91,24 @@ def write_script(stories, model):
     last = segments[-1]
     last.pop("image", None)
     last.pop("shots", None)
-    if not (isinstance(last.get("vote"), list) and len(last["vote"]) == 2):
+    if isinstance(last.get("vote"), list) and len(last["vote"]) == 2:
+        last["vote"] = [re.sub(r"^\s*\d+[.):]?\s*", "", str(v)) for v in last["vote"]]
+    else:
         last.pop("vote", None)
+    # Photos only of people the story names; anything else (a show, a logo, a guess) becomes the main person.
+    story_text = f"{story['title']} {story.get('summary', '')}"
+    main = next((n for n in (str(seg.get("image") or "").partition("|")[0].strip() for seg in segments)
+                 if n and webphotos.names_person(story_text, n)), None)
+
+    def checked(wanted):
+        name, _, extra = str(wanted or "").partition("|")
+        if main and (name.strip().lower() in NOT_PEOPLE or not webphotos.names_person(story_text, name.strip())):
+            return f"{main} | {extra.strip()}"
+        return wanted
+
     for segment in segments[:-1]:
+        segment["image"] = checked(segment.get("image"))
+        segment["shots"] = [checked(s) for s in (segment.get("shots") or []) if isinstance(s, str)]
         if segment.get("style") == "report":
             segment["headline"] = segment.get("headline") or segment.get("screen") or story["title"]
         elif segment is not segments[0]:

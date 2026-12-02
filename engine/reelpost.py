@@ -47,8 +47,8 @@ def video_url(date):
 
 def post_reel(status):
     """Hand the Reel to Make. Returns an error message, or None when Make took it."""
-    if os.environ.get("REELS_VIA_MAKE") != "true":
-        return "Make can't post videos yet (its Reel step isn't set up)."
+    if not make.enabled():
+        return "Make isn't connected (no MAKE_API_TOKEN)."
     url = make.webhook_url()
     if not url:
         return "No Make webhook found."

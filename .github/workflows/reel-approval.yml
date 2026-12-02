@@ -34,7 +34,6 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MAKE_API_TOKEN: ${{ secrets.MAKE_API_TOKEN }}
           MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
-          REELS_VIA_MAKE: ${{ vars.REELS_VIA_MAKE }}
         run: python -m engine.reelpost --queue reel-queue
 
       - name: Remember the decision
