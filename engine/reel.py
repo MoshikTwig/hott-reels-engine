@@ -122,6 +122,15 @@ def write_script(stories, model):
         segment["shots"] = [s for s in (segment.get("shots") or []) if isinstance(s, str)][:2]
     script = writer.enforce_rules(script)
     script["story"] = story
+    body = script["caption"].replace("#HeadOfTheTableTalk", "").strip()
+    if len(body) < 40:  # the model sometimes leaves the caption out: build one from the script itself
+        vote = last.get("vote") or ["Yes", "No"]
+        person = script.get("main_person") or ""
+        tag = "#" + re.sub(r"[^A-Za-z0-9]", "", person) if person else "#WWE"
+        lines = [s["voice"] for s in segments[1:-1] if s.get("voice")]
+        script["caption"] = (f"{(script.get('title') or story['title']).upper()}\n\n" + " ".join(lines)
+                             + f"\n\n{last.get('screen', '').capitalize()} Comment 1 for {vote[0]}, 2 for {vote[1]}."
+                             + f"\n\n#HeadOfTheTableTalk {tag} #WWE #WrestlingNews")
     return script
 
 
@@ -203,6 +212,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--no-notify", action="store_true")
     parser.add_argument("--script", help="Render this script JSON instead of writing one (it may include a story)")
+    parser.add_argument("--story", help="Only consider stories whose title contains this text")
     args = parser.parse_args()
 
     config = yaml.safe_load((ROOT / "config.yaml").read_text())
@@ -213,6 +223,8 @@ def main():
         found, distinct = find_photos(script, out_dir)
     else:
         stories = todays_stories(config)
+        if args.story:
+            stories = [s for s in stories if args.story.lower() in s["title"].lower()] or stories
         for attempt in range(4):
             if not stories:
                 raise SystemExit("No story had enough photos for a Reel today.")
