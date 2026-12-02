@@ -97,7 +97,7 @@ def face_center(img):
     if len(faces) == 0:
         return None
     x, y, w, h = max(faces, key=lambda f: f[2] * f[3])
-    return (x + w / 2) / small.width, (y + h / 2) / small.height
+    return (x + w / 2) / small.width, (y + h / 2) / small.height, w / small.width
 
 
 def has_face(path):
@@ -140,6 +140,17 @@ def photo_canvas(photo, width, height, bg):
         return bg.copy()
     img = ImageOps.exif_transpose(Image.open(photo)).convert("RGB")
     face = face_center(img)
+    if face:
+        # A small face in a wide crowd or ring shot: crop in close so the wrestler fills the screen.
+        crop_w = min(img.width, max(420, face[2] * img.width / 0.28))
+        crop_h = min(img.height, crop_w * height / width)
+        crop_w = crop_h * width / height
+        if crop_w < img.width * 0.8:
+            cx, cy = face[0] * img.width, face[1] * img.height
+            left = max(0, min(img.width - crop_w, cx - crop_w / 2))
+            top = max(0, min(img.height - crop_h, cy - crop_h * 0.33))
+            img = img.crop((int(left), int(top), int(left + crop_w), int(top + crop_h)))
+            face = face_center(img) or (0.5, 0.33, 0.28)
     # A wide photo can still fill the screen when we know where the face is and the slice is sharp enough.
     sharp_slice = img.height * width / height >= min(width, 480)
     if img.height / img.width >= 1.15 or (face and sharp_slice):
