@@ -23,13 +23,17 @@ NOT_PEOPLE = {"wwe", "aew", "tna", "roh", "nxt", "raw", "smackdown", "monday nig
 
 PROMPT = """You write short vertical videos for Head of the Table Talk, a wrestling news page on Facebook and Instagram.
 Format: THE REAL REASON. A 30-second explainer that answers the question behind today's story: why it happened,
-what is really going on. Pick the ONE story below that best fits that question and that fans will care about most. Prefer stories about
-well-known wrestlers: the video needs many real photos of them.
+what is really going on. Pick the ONE story below that best fits that question and that fans will care about most. The story must have a
+real question to answer: why something happened, or didn't, or what is really behind it. A plain signing, result or
+announcement is not enough. Prefer stories about well-known wrestlers: the video needs many real photos of them.
+Every photo must be of the person the line is about (never a parent standing in for their child).
 
 Rules:
 - English only. Punchy, easy to follow when heard once. A narrator reads every "voice" line.
 - Only use facts from the story given. Never invent names, dates, quotes, numbers or reasons. Summaries often stop
-  mid-sentence with [...]: never guess how they continue. Unconfirmed claims say "reportedly" or name who reported it.
+  mid-sentence with [...]: ignore that last cut-off sentence completely, never guess how it continues.
+- The report "headline" says exactly what was reported, with the same certainty (a "possible" reason stays
+  "possible"), and it must not take sides in a dispute. Unconfirmed claims say "reportedly" or name who reported it.
 - Never name a website or a news outlet. A reporter's name is fine.
 - Never pick a story about the death of a child, a crime investigation or someone's family tragedy: this format
   asks "why", and those are not stories to explain in a punchy video. Prefer stories about decisions, returns,
@@ -53,8 +57,9 @@ Rules:
   12 words: the question, then "Comment one or two." No "image".
 - "caption": a capitals headline, 1 or 2 short sentences of facts, "Comment 1 or 2" with what each means, then 4 or
   5 hashtags; the first is exactly #HeadOfTheTableTalk. No links, no website names.
+- "main_person": the ring name of the one wrestler the video is about.
 Return only JSON:
-{{"story_index": 0, "title": "...", "segments": [{{"voice": "...", "screen": "...", "pointer": true, "image": "...",
+{{"story_index": 0, "main_person": "...", "title": "...", "segments": [{{"voice": "...", "screen": "...", "pointer": true, "image": "...",
 "shots": ["..."]}}, ...], "caption": "..."}}
 
 {stories}"""
@@ -117,6 +122,15 @@ def write_script(stories, model):
         segment["shots"] = [s for s in (segment.get("shots") or []) if isinstance(s, str)][:2]
     script = writer.enforce_rules(script)
     script["story"] = story
+    body = script["caption"].replace("#HeadOfTheTableTalk", "").strip()
+    if len(body) < 40:  # the model sometimes leaves the caption out: build one from the script itself
+        vote = last.get("vote") or ["Yes", "No"]
+        person = script.get("main_person") or ""
+        tag = "#" + re.sub(r"[^A-Za-z0-9]", "", person) if person else "#WWE"
+        lines = [s["voice"] for s in segments[1:-1] if s.get("voice")]
+        script["caption"] = (f"{(script.get('title') or story['title']).upper()}\n\n" + " ".join(lines)
+                             + f"\n\n{last.get('screen', '').capitalize()} Comment 1 for {vote[0]}, 2 for {vote[1]}."
+                             + f"\n\n#HeadOfTheTableTalk {tag} #WWE #WrestlingNews")
     return script
 
 
@@ -140,7 +154,25 @@ def send_for_approval(reel, script, date):
     }).raise_for_status()
 
 
-MIN_PHOTOS = 5  # fewer distinct photos than this and the Reel looks repetitive: try another story
+MIN_PHOTOS = 6  # fewer distinct photos than this and the Reel looks repetitive: try another story
+
+
+def well_known(name):
+    """True when the person has their own English Wikipedia page as a wrestler: then the web has plenty of real
+    photos of them. Unknown names (a new signing, a wrestler's relative) give Reels full of the wrong people."""
+    if not name:
+        return False
+    try:
+        response = requests.get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{name.strip().replace(' ', '_')}",
+                                headers={"User-Agent": "HeadOfTheTableTalkReels/1.0 (github.com/MoshikTwig/hott-reels-engine)"},
+                                timeout=20)
+        if not response.ok:
+            return False
+        page = response.json()
+    except (requests.RequestException, ValueError):
+        return False
+    text = f"{page.get('description', '')} {page.get('extract', '')}".lower()
+    return page.get("type") == "standard" and "wrestl" in text
 
 
 class Prefetched:
@@ -180,6 +212,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--no-notify", action="store_true")
     parser.add_argument("--script", help="Render this script JSON instead of writing one (it may include a story)")
+    parser.add_argument("--story", help="Only consider stories whose title contains this text")
     args = parser.parse_args()
 
     config = yaml.safe_load((ROOT / "config.yaml").read_text())
@@ -190,10 +223,18 @@ def main():
         found, distinct = find_photos(script, out_dir)
     else:
         stories = todays_stories(config)
-        for attempt in range(3):
+        if args.story:
+            stories = [s for s in stories if args.story.lower() in s["title"].lower()] or stories
+        for attempt in range(4):
             if not stories:
                 raise SystemExit("No story had enough photos for a Reel today.")
             script = write_script(stories, config["ai"]["model"])
+            person = script.get("main_person", "")
+            hook = script["segments"][0].get("voice", "")
+            if not (well_known(person) and webphotos.names_person(hook, person)):
+                print(f"{script['story']['title']}: {person!r} isn't a well-known wrestler, trying another story")
+                stories = [s for s in stories if s["link"] != script["story"]["link"]]
+                continue
             found, distinct = find_photos(script, out_dir)
             print(f"{script['story']['title']}: {distinct} distinct photos")
             if distinct >= MIN_PHOTOS:

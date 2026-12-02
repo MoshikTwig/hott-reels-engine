@@ -11,6 +11,16 @@ on:
         description: Send it to Telegram for approval
         type: boolean
         default: true
+      story:
+        description: Only use a story whose title contains this text (optional)
+        default: ""
+      script:
+        description: Render this script file instead of writing one (optional)
+        default: ""
+      send_existing:
+        description: Don't make a new Reel, send the one already waiting on the reel-queue branch
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -42,12 +52,22 @@ jobs:
           done
 
       - name: Make the Reel
+        if: ${{ !inputs.send_existing }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python -m engine.reel --no-notify
+          STORY: ${{ inputs.story }}
+          SCRIPT: ${{ inputs.script }}
+        run: python -m engine.reel --no-notify ${STORY:+--story "$STORY"} ${SCRIPT:+--script "$SCRIPT"}
+
+      - name: Use the Reel already waiting
+        if: ${{ inputs.send_existing }}
+        run: |
+          git clone -q --depth 1 -b reel-queue "https://github.com/${{ github.repository }}" "$RUNNER_TEMP/rq"
+          mkdir -p out && cp -r "$RUNNER_TEMP"/rq/*-reel out/
 
       # The video goes up first, so the Post button always finds it.
       - name: Put it on the reel-queue branch
+        if: ${{ !inputs.send_existing }}
         run: |
           rm -rf "$RUNNER_TEMP/rq" && mkdir "$RUNNER_TEMP/rq" && cp -r out/*-reel "$RUNNER_TEMP/rq/"
           cd "$RUNNER_TEMP/rq" && find . -name 'frame_*' -delete
@@ -71,7 +91,7 @@ jobs:
           PY
 
       - name: Share a preview on the reel-previews branch
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.send_existing }}
         run: |
           cd out
           git init -q -b reel-previews
