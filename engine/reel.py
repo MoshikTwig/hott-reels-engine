@@ -23,8 +23,10 @@ NOT_PEOPLE = {"wwe", "aew", "tna", "roh", "nxt", "raw", "smackdown", "monday nig
 
 PROMPT = """You write short vertical videos for Head of the Table Talk, a wrestling news page on Facebook and Instagram.
 Format: THE REAL REASON. A 30-second explainer that answers the question behind today's story: why it happened,
-what is really going on. Pick the ONE story below that best fits that question and that fans will care about most. Prefer stories about
-well-known wrestlers: the video needs many real photos of them.
+what is really going on. Pick the ONE story below that best fits that question and that fans will care about most. The story must have a
+real question to answer: why something happened, or didn't, or what is really behind it. A plain signing, result or
+announcement is not enough. Prefer stories about well-known wrestlers: the video needs many real photos of them.
+Every photo must be of the person the line is about (never a parent standing in for their child).
 
 Rules:
 - English only. Punchy, easy to follow when heard once. A narrator reads every "voice" line.
@@ -140,7 +142,7 @@ def send_for_approval(reel, script, date):
     }).raise_for_status()
 
 
-MIN_PHOTOS = 5  # fewer distinct photos than this and the Reel looks repetitive: try another story
+MIN_PHOTOS = 6  # fewer distinct photos than this and the Reel looks repetitive: try another story
 
 
 class Prefetched:

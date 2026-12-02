@@ -110,9 +110,25 @@ def duckduckgo(query, count=40):
         return []
 
 
+# Wrestling and sports news sites: their photos are real event and press photos, not fan edits, flyers or merch.
+NEWS_HOSTS = ("wwe.com", "wrestlingnews.co", "wrestlingheadlines.com", "cagesideseats.com", "wrestlinginc.com",
+              "fightful.com", "sportskeeda.com", "ringsidenews.com", "itrwrestling.com", "athlonsports.com",
+              "givemesport", "ewrestlingnews.com", "featuresofwrestling.com", "si.com", "espn", "cbssports.com",
+              "bleacherreport.com", "wrestletalk.com", "pwmania.com", "411mania.com", "postwrestling.com",
+              "wrestlingobserver.com", "f4wonline.com", "whatculture.com", "thesportster.com", "essentiallysports.com",
+              "dailymail.co.uk", "thesun.co.uk", "mirror.co.uk", "nypost.com", "usatoday.com", "forbes.com",
+              "tjrwrestling.net", "wrestlezone.com", "prowrestlingsheet", "pwinsider.com", "wikimedia.org",
+              "wikipedia.org", "bodyslam.net", "allelitewrestling.com", "tmz.com", "talksport.com", "vox-cdn.com",
+              "sportsnaut.com", "yardbarker.com", "fansided.com", "clutchpoints.com", "wrestlingworld.co")
+SKIP_TEXT = ("ticket", "flyer", "meet and greet", "meet & greet", "autograph signing", "appearance", "fanart",
+             "fan art", "concept", "fantasy", "custom", "mock", "ai art")
+
+
 def _usable(url, title):
+    """`title` also holds the address of the page the photo is on."""
     low = (url + " " + title).lower()
-    return not any(h in url.lower() for h in SKIP_HOSTS) and not any(w in low for w in SKIP_WORDS)
+    return (not any(h in url.lower() for h in SKIP_HOSTS) and not any(w in low for w in SKIP_WORDS + SKIP_TEXT)
+            and any(h in low for h in NEWS_HOSTS))
 
 
 class WebPhotoPicker:
