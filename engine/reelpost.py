@@ -59,6 +59,22 @@ def post_reel(status):
     return None if response.ok else f"Make answered {response.status_code}: {response.text[:200]}"
 
 
+def _make_result():
+    """Wait for Make's run of the Reel and say on Telegram whether Facebook and Instagram took it."""
+    import time
+    time.sleep(150)  # Facebook and Instagram take a minute or two to fetch and process a video
+    try:
+        state, error, _ = make.last_run_status()
+    except Exception as failure:  # noqa: BLE001  a report problem must never undo the post
+        print(f"Could not read Make's run: {failure}")
+        return "unknown"
+    if state == 1:
+        notify.send_text("Make posted the Reel. It should now be on the Facebook Page and on Instagram.")
+        return "ok"
+    notify.send_text(f"Make could not post the Reel (status {state}). {str(error)[:500]}")
+    return f"failed: {str(error)[:300]}"
+
+
 def handle(queue):
     changed = False
     for callback_id, action, date, message in taps():
@@ -87,6 +103,7 @@ def handle(queue):
             else:
                 status["state"] = "sent to Make"
                 notify.send_text(f"The Reel ({status.get('title', '')}) was sent to Make for Facebook and Instagram.")
+                status["make_result"] = _make_result()
         status["decided"] = dt.datetime.now(dt.UTC).isoformat(timespec="minutes")
         status_file.write_text(json.dumps(status, indent=2))
         changed = True
