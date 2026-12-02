@@ -1,5 +1,7 @@
 """Build each segment from a real photo, branded overlays and word-by-word captions, then assemble the Reel."""
 
+import math
+import re
 import subprocess
 from pathlib import Path
 
@@ -291,6 +293,67 @@ def _vote_buttons(layer, options, y, brand):
     return y + box_h
 
 
+def pointer(base, brand):
+    """The hook's attention grabber: a gold ring around the face and a big gold arrow pointing at it."""
+    W, H = base.size
+    face = face_center(base)
+    cx, cy = (face[0] * W, face[1] * H) if face else (W * 0.5, H * 0.38)
+    gold = _hex(brand["gold"])
+    img = base.convert("RGBA")
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    r = 230
+    for width, color in ((26, (0, 0, 0, 150)), (16, gold + (255,))):
+        draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline=color, width=width)
+    # Arrow from the lower right, aimed at the ring.
+    sx, sy = min(W - 90, cx + 420), min(H * 0.62, cy + 470)
+    ang = math.atan2(cy - sy, cx - sx)
+    tip = (cx - math.cos(ang) * (r + 30), cy - math.sin(ang) * (r + 30))
+    head = 95
+    left = (tip[0] - head * math.cos(ang - 0.5), tip[1] - head * math.sin(ang - 0.5))
+    right = (tip[0] - head * math.cos(ang + 0.5), tip[1] - head * math.sin(ang + 0.5))
+    neck = (tip[0] - head * 0.8 * math.cos(ang), tip[1] - head * 0.8 * math.sin(ang))
+    for width, color in ((44, (0, 0, 0, 150)), (30, gold + (255,))):
+        draw.line((sx, sy, *neck), fill=color, width=width)
+    draw.polygon([tip, left, right], fill=gold + (255,), outline=(0, 0, 0, 150))
+    return Image.alpha_composite(img, layer).convert("RGB")
+
+
+def report_card(base, segment, brand):
+    """Our own news card (instead of a screenshot of someone else's site): a gold-framed
+    black card with a tag and the headline, the name in gold. No source is shown."""
+    W, H = base.size
+    gold, black, white = _hex(brand["gold"]), _hex(brand["black"]), _hex(brand["white"])
+    img = ImageEnhance.Brightness(base.filter(ImageFilter.GaussianBlur(10))).enhance(0.5).convert("RGBA")
+    card = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(card)
+    left, right = 70, W - 70
+    font, lines = _fit(draw, segment["headline"].upper(), right - left - 100, 5, 96, 60)
+    line_h = font.size * 1.14
+    top = 560
+    bottom = top + 190 + len(lines) * line_h + 120
+    draw.rounded_rectangle((left, top, right, bottom), 26, fill=black + (238,), outline=gold, width=8)
+    tag = segment.get("tag", "REPORT")
+    tag_font = _font(58)
+    tw = draw.textlength(tag, font=tag_font)
+    draw.rounded_rectangle((left + 50, top + 50, left + 50 + tw + 56, top + 140), 12, fill=gold)
+    draw.text((left + 78, top + 60), tag, font=tag_font, fill=black)
+    highlight = [w.upper() for w in (segment.get("highlight") or "").split()]
+    y = top + 190
+    for line in lines:
+        x = left + 50
+        for word in line.split():
+            bare = re.sub("['\u2019]S$", "", word.strip(".,:!?\"")).strip("'\u2019")
+            color = gold if bare in highlight else white
+            draw.text((x, y), word, font=font, fill=color)
+            x += draw.textlength(word + " ", font=font)
+        y += line_h
+    small = _font(40)
+    draw.line((left + 50, bottom - 90, right - 50, bottom - 90), fill=gold, width=3)
+    draw.text((left + 50, bottom - 72), "THE TABLE REPORT", font=small, fill=gold)
+    return Image.alpha_composite(img, card).convert("RGB")
+
+
 def draw_frame(segment, index, total, photo, bg, brand):
     """Return the photo layer (which slowly zooms) and a transparent graphics layer (which stays still)."""
     W, H = bg.size
@@ -305,9 +368,13 @@ def draw_frame(segment, index, total, photo, bg, brand):
         base = photo_canvas(photo, W, H, bg)
         if era == "classic" and not last:
             base = vhs_look(base)
+    if segment.get("style") == "report" and not last:
+        base = report_card(base, segment, brand)
+    elif segment.get("pointer") and not last:
+        base = pointer(_vignette(base), brand)
     if last or quote:
         base = ImageEnhance.Brightness(base.filter(ImageFilter.GaussianBlur(14 if last else 6))).enhance(0.4)
-    else:
+    elif segment.get("style") != "report" and not segment.get("pointer"):
         base = _vignette(base)
     base = _shade(base)
 
@@ -342,7 +409,8 @@ def draw_frame(segment, index, total, photo, bg, brand):
         return base, layer
 
     # Text sits low, under the faces, and above the app buttons at the very bottom.
-    _chyron(layer, segment["screen"], 1640, brand)
+    if segment.get("screen") and segment.get("style") != "report":
+        _chyron(layer, segment["screen"], 1640, brand)
     if segment.get("stamp"):
         _stamp(layer, segment["stamp"], 330, brand)
     return base, layer
@@ -394,33 +462,46 @@ def captions_ass(words, path, brand, max_words=2):
 
 def segment_video(base_path, layer_path, audio_path, seconds, out_path, fps, index=0, ass_path=None,
                   look=None, static_burst=False):
-    frames = int((seconds + PAD_SECONDS) * fps)
-    # Alternate a slow push in with a slow pull out on the photo so cuts feel alive. Every shot
-    # lands with a quick snap zoom, and punches in closer halfway so nothing sits still for long.
-    z = "min(1+0.0009*on,1.12)" if index % 2 == 0 else "max(1.12-0.0009*on,1)"
-    z += f"+0.16*exp(-on/3)+0.10*gte(on,{frames // 2})"
-    graph = (
-        f"[0:v]scale=2160:-1,zoompan=z='{z}':d={frames}"
-        f":x='iw/2-(iw/zoom/2)':y='(ih-ih/zoom)*0.4':s=1080x1920:fps={fps}"
-    )
-    flash = "0.45*exp(-t*16)" if index else "0"  # a white flash on every cut
-    if look == "classic":
-        # Moving tape grain and a faint flicker.
-        graph += f",noise=alls=16:allf=t+u,eq=brightness='0.025*sin(t*37)+{flash}':eval=frame"
-    elif index:
-        graph += f",eq=brightness='{flash}':eval=frame"
-    if static_burst:
-        # A quarter second of TV static as the tape cuts to today.
-        graph += ",noise=alls=100:allf=t:enable='lt(t,0.25)'"
-    graph += "[photo];[photo][1:v]overlay=0:0:format=auto"
+    """`base_path` may be a list: the photos then cut one after another while the voice runs,
+    so the picture changes every second or two."""
+    bases = base_path if isinstance(base_path, (list, tuple)) else [base_path]
+    total = int((seconds + PAD_SECONDS) * fps)
+    lengths = [total // len(bases)] * len(bases)
+    lengths[-1] += total - sum(lengths)
+    inputs, chains = [], []
+    for k, (path, frames) in enumerate(zip(bases, lengths)):
+        inputs += ["-loop", "1", "-i", str(path)]
+        n = index + k
+        # Alternate a slow push in with a slow pull out so cuts feel alive. Every shot lands with a
+        # quick snap zoom; long shots also punch in closer halfway so nothing sits still for long.
+        z = "min(1+0.0012*on,1.12)" if n % 2 == 0 else "max(1.12-0.0012*on,1)"
+        z += "+0.16*exp(-on/3)"
+        if frames > fps * 3:
+            z += f"+0.10*gte(on,{frames // 2})"
+        chain = (
+            f"[{k}:v]scale=2160:-1,zoompan=z='{z}':d={frames}"
+            f":x='iw/2-(iw/zoom/2)':y='(ih-ih/zoom)*0.4':s=1080x1920:fps={fps},trim=end_frame={frames},setpts=PTS-STARTPTS"
+        )
+        flash = "0.45*exp(-t*16)" if n else "0"  # a white flash on every cut
+        if look == "classic":
+            chain += f",noise=alls=16:allf=t+u,eq=brightness='0.025*sin(t*37)+{flash}':eval=frame"
+        elif n:
+            chain += f",eq=brightness='{flash}':eval=frame"
+        if static_burst and k == 0:
+            chain += ",noise=alls=100:allf=t:enable='lt(t,0.25)'"
+        chains.append(chain + f"[p{k}]")
+    graph = ";".join(chains) + ";"
+    graph += "".join(f"[p{k}]" for k in range(len(bases))) + f"concat=n={len(bases)}:v=1:a=0[photo];"
+    L, A = len(bases), len(bases) + 1
+    graph += f"[photo][{L}:v]overlay=0:0:format=auto"
     if ass_path:
         graph += f",subtitles={ass_path}:fontsdir={FONT_DIR}"
     graph += "[v]"
     subprocess.run(
-        ["ffmpeg", "-y", "-v", "error", "-loop", "1", "-i", str(base_path), "-loop", "1", "-i", str(layer_path),
-         "-i", str(audio_path), "-filter_complex", graph, "-map", "[v]", "-map", "2:a",
+        ["ffmpeg", "-y", "-v", "error", *inputs, "-loop", "1", "-i", str(layer_path),
+         "-i", str(audio_path), "-filter_complex", graph, "-map", "[v]", "-map", f"{A}:a",
          "-af", f"apad=pad_dur={PAD_SECONDS}", "-t", f"{seconds + PAD_SECONDS:.2f}",
-         "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+         "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-r", str(fps),
          "-c:a", "aac", "-ar", "44100", "-ac", "2", str(out_path)],
         check=True,
     )

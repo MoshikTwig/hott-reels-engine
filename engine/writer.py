@@ -181,12 +181,13 @@ def enforce_rules(script, hashtag="#HeadOfTheTableTalk"):
     """Fix the rules the brand never bends, whatever the model returned."""
     script["caption"] = hashtag_first(script.get("caption", ""), hashtag)
     for segment in script["segments"]:
-        if segment.get("stamp") not in ("CONFIRMED", "RUMOR"):
+        if segment.get("stamp") not in ("CONFIRMED", "RUMOR", "REPORTEDLY"):
             segment["stamp"] = None
         if segment.get("style") == "quote":
             segment["screen"] = segment.get("screen", "").strip().strip('"\u201c\u201d')
         else:
-            segment["style"] = None
+            if segment.get("style") != "report":
+                segment["style"] = None
             segment["screen"] = segment.get("screen", "").upper()
     return script
 

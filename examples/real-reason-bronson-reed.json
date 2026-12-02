@@ -1,0 +1,43 @@
+{
+  "title": "The Real Reason: No Bronson Reed Tribute on Raw",
+  "segments": [
+    {
+      "voice": "This is the real reason Raw gave Bronson Reed no tribute.",
+      "screen": "THE REAL REASON RAW SKIPPED HIS TRIBUTE",
+      "pointer": true,
+      "image": "Bronson Reed",
+      "shots": ["Bronson Reed"]
+    },
+    {
+      "voice": "Raw aired just three days after his passing, and there was not a single mention of him.",
+      "image": "WWE Raw",
+      "shots": ["Bronson Reed", "Bronson Reed"]
+    },
+    {
+      "voice": "Ariel Helwani reported what WWE officials told him: Reed had already been honored enough.",
+      "style": "report",
+      "tag": "REPORT",
+      "headline": "WWE officials: Bronson Reed was already honored enough",
+      "highlight": "Bronson Reed",
+      "image": "Bronson Reed",
+      "shots": ["Ariel Helwani"]
+    },
+    {
+      "voice": "But Bryan Alvarez says people inside the company don't believe that explanation.",
+      "stamp": "REPORTEDLY",
+      "image": "Bronson Reed",
+      "shots": ["Bronson Reed"]
+    },
+    {
+      "voice": "Some reports linked the silence to possible legal action. Helwani disputes those reports.",
+      "image": "Bronson Reed",
+      "shots": ["WWE Raw"]
+    },
+    {
+      "voice": "Honored enough, or a terrible look? Where do you stand?",
+      "screen": "HONORED ENOUGH OR A BAD LOOK?",
+      "vote": ["Honored enough", "Bad look"]
+    }
+  ],
+  "caption": "THE REAL REASON RAW HAD NO BRONSON REED TRIBUTE\nRaw aired three days after his passing without a word about him. WWE officials told Ariel Helwani that Reed had already been honored enough, but Bryan Alvarez says people inside the company don't buy it.\nHonored enough, or a terrible look? Comment 1 or 2.\n#BronsonReed #WWE #Raw #WrestlingNews"
+}

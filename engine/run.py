@@ -77,6 +77,15 @@ def build(script, config, out_dir):
         frame, overlay = out_dir / f"frame_{i}.jpg", out_dir / f"layer_{i}.png"
         base.save(frame, quality=92)
         layer.save(overlay)
+        if segment.get("shots"):  # more photos that cut in while the same line is spoken
+            frames = [frame]
+            for k, query in enumerate(segment["shots"], 1):
+                shot = photos.photo_for(query, f"{i}_{k}")
+                extra, _ = render.draw_frame({**segment, "pointer": False, "style": None},
+                                             i, len(segments), shot, bg, brand)
+                frames.append(out_dir / f"frame_{i}_{k}.jpg")
+                extra.save(frames[-1], quality=92)
+            frame = frames
         ass = None
         if i < len(segments) - 1 and segment.get("style") != "quote":
             ass = out_dir / f"captions_{i}.ass"

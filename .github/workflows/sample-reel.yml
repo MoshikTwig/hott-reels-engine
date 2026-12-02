@@ -10,7 +10,7 @@ on:
     inputs:
       script:
         description: Example script to render
-        default: examples/era-art-of-the-promo.json
+        default: examples/real-reason-bronson-reed.json
 
 permissions:
   contents: write
@@ -40,7 +40,7 @@ jobs:
             https://github.com/google/fonts/raw/main/ofl/archivoblack/ArchivoBlack-Regular.ttf
 
       - name: Render the sample
-        run: python -m engine.run --script "${{ inputs.script || 'examples/era-art-of-the-promo.json' }}" --no-notify
+        run: python -m engine.run --script "${{ inputs.script || 'examples/real-reason-bronson-reed.json' }}" --no-notify
 
       - name: Share it on the reel-previews branch
         run: |
