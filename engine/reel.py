@@ -23,7 +23,8 @@ NOT_PEOPLE = {"wwe", "aew", "tna", "roh", "nxt", "raw", "smackdown", "monday nig
 
 PROMPT = """You write short vertical videos for Head of the Table Talk, a wrestling news page on Facebook and Instagram.
 Format: THE REAL REASON. A 30-second explainer that answers the question behind today's story: why it happened,
-what is really going on. Pick the ONE story below that best fits that question and that fans will care about most.
+what is really going on. Pick the ONE story below that best fits that question and that fans will care about most. Prefer stories about
+well-known wrestlers: the video needs many real photos of them.
 
 Rules:
 - English only. Punchy, easy to follow when heard once. A narrator reads every "voice" line.
@@ -139,6 +140,42 @@ def send_for_approval(reel, script, date):
     }).raise_for_status()
 
 
+MIN_PHOTOS = 5  # fewer distinct photos than this and the Reel looks repetitive: try another story
+
+
+class Prefetched:
+    """Photos found before rendering, handed to the renderer by the same keys it asks with."""
+
+    def __init__(self, found):
+        self.found = found
+        self.last = None
+
+    def photo_for(self, wanted, index, reuse=False):
+        path = self.found.get(str(index)) or self.last
+        self.last = path
+        return path
+
+    def credit_line(self):
+        return ""
+
+
+def find_photos(script, out_dir):
+    """Find every photo the script asks for. Returns (photos by key, number of distinct photos)."""
+    picker = webphotos.WebPhotoPicker(out_dir, script.get("story"))
+    found = {}
+    for i, segment in enumerate(script["segments"][:-1]):
+        for key, wanted in [(str(i), segment.get("image")),
+                            *((f"{i}_{k}", shot) for k, shot in enumerate(segment.get("shots") or [], 1))]:
+            before = len(picker.used_hashes)
+            path = picker.photo_for(wanted, key)
+            if path and len(picker.used_hashes) > before:
+                found[key] = path
+    distinct = len(set(found.values()))
+    if found and "0" not in found:  # the hook must never open on an empty frame
+        found["0"] = next(iter(found.values()))
+    return found, distinct
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--no-notify", action="store_true")
@@ -147,13 +184,24 @@ def main():
 
     config = yaml.safe_load((ROOT / "config.yaml").read_text())
     date = f"{dt.datetime.now(dt.UTC):%Y-%m-%d}"
+    out_dir = ROOT / "out" / f"{date}-reel"
     if args.script:
         script = writer.enforce_rules(json.loads(Path(args.script).read_text()))
+        found, distinct = find_photos(script, out_dir)
     else:
-        script = write_script(todays_stories(config), config["ai"]["model"])
-    out_dir = ROOT / "out" / f"{date}-reel"
-    photos = webphotos.WebPhotoPicker(out_dir, script.get("story"))
-    reel = run.build(script, config, out_dir, photos=photos)
+        stories = todays_stories(config)
+        for attempt in range(3):
+            if not stories:
+                raise SystemExit("No story had enough photos for a Reel today.")
+            script = write_script(stories, config["ai"]["model"])
+            found, distinct = find_photos(script, out_dir)
+            print(f"{script['story']['title']}: {distinct} distinct photos")
+            if distinct >= MIN_PHOTOS:
+                break
+            stories = [s for s in stories if s["link"] != script["story"]["link"]]
+        else:
+            raise SystemExit("No story had enough photos for a Reel today.")
+    reel = run.build(script, config, out_dir, photos=Prefetched(found))
     (out_dir / "status.json").write_text(json.dumps({"date": date, "title": script.get("title", ""),
                                                      "caption": script["caption"], "state": "waiting"}, indent=2))
     print(f"Reel ready: {reel}")
