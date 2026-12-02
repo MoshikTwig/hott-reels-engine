@@ -40,3 +40,15 @@ jobs:
         run: gh workflow run publish.yml
         env:
           GH_TOKEN: ${{ github.token }}
+
+      - name: Make today's Reel (backup, when the news run didn't)
+        if: ${{ steps.due.outputs.reel == 'make' }}
+        run: gh workflow run daily-reel.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Check the Reel's Post / Skip buttons (backup)
+        if: ${{ steps.due.outputs.reel == 'check' }}
+        run: gh workflow run reel-approval.yml -f wait=0
+        env:
+          GH_TOKEN: ${{ github.token }}

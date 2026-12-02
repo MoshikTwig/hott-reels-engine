@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: state-writes
@@ -126,3 +127,9 @@ jobs:
           git add .
           git -c user.name=reels-engine -c user.email=reels-engine@users.noreply.github.com commit -qm "News posts preview"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" previews
+
+      - name: Start today's Reel
+        if: ${{ !cancelled() && steps.write.outcome == 'success' && !inputs.dry_run }}
+        run: gh workflow run daily-reel.yml
+        env:
+          GH_TOKEN: ${{ github.token }}

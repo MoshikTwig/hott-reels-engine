@@ -438,9 +438,37 @@ def last_run_status():
     return entry.get("status"), entry.get("error") or "", entry.get("timestamp") or entry.get("imtId")
 
 
+def usage():
+    """Print how many Make operations (credits) were used this month, per day and per scenario. Read only."""
+    make = Make()
+    team = make.team_id()
+    teams = make.call("GET", f"/teams/{team}")
+    org = (teams.get("team") or {}).get("organizationId")
+    info = make.call("GET", f"/organizations/{org}").get("organization", {})
+    license_ = info.get("license") or {}
+    print("Plan:", {k: v for k, v in license_.items() if isinstance(v, (int, float, str, bool))})
+    for key in ("operations", "operationsLimit", "consumedOperations", "nextReset", "productName"):
+        if key in info:
+            print(f"{key}: {info[key]}")
+    try:
+        days = make.call("GET", f"/organizations/{org}/usage").get("data", [])
+        total = 0
+        for day in days:
+            ops = day.get("operations") or 0
+            credits = day.get("centicredits")
+            total += ops
+            print(f"  {day.get('date')}: {ops} operations" + (f", {credits / 100:g} credits" if credits else ""))
+        print(f"Last {len(days)} days: {total} operations")
+    except MakeError as error:
+        print(f"No daily usage: {error}")
+    for sc in make.call("GET", "/scenarios", params={"teamId": team})["scenarios"]:
+        print(f"Scenario {sc['name']!r}: active={sc.get('isActive')} operations={sc.get('operations')} "
+              f"scheduling={sc.get('scheduling')}")
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["discover", "build", "activate", "clock", "reels"])
+    parser.add_argument("action", choices=["discover", "build", "activate", "clock", "reels", "usage"])
     parser.add_argument("--no-activate", action="store_true")
     args = parser.parse_args()
     try:
@@ -452,6 +480,8 @@ def main():
             clock()
         elif args.action == "reels":
             add_reels()
+        elif args.action == "usage":
+            usage()
         else:
             build(activate=not args.no_activate)
     except MakeError as error:
