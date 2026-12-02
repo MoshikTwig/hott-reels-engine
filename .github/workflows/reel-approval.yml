@@ -5,6 +5,10 @@ on:
   schedule:
     - cron: "*/10 4-21 * * *"
   workflow_dispatch:
+    inputs:
+      post:
+        description: Post the waiting Reel of this date (YYYY-MM-DD) without a button tap
+        default: ""
 
 permissions:
   contents: write
@@ -34,7 +38,8 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MAKE_API_TOKEN: ${{ secrets.MAKE_API_TOKEN }}
           MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
-        run: python -m engine.reelpost --queue reel-queue
+          POST_DATE: ${{ inputs.post }}
+        run: python -m engine.reelpost --queue reel-queue ${POST_DATE:+--post "$POST_DATE"}
 
       - name: Remember the decision
         if: ${{ steps.buttons.outputs.changed == 'true' }}
