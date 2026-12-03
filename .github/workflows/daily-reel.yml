@@ -97,6 +97,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      - name: Say on Telegram that no Reel came
+        if: ${{ failure() && inputs.notify }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python -c "from engine import notify; notify.send_text(\"Today's Reel couldn't be made this time. It will be tried again later this morning.\")"
+
       - name: Share a preview on the reel-previews branch
         if: ${{ !cancelled() && !inputs.send_existing }}
         run: |

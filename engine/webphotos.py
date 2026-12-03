@@ -157,7 +157,11 @@ class WebPhotoPicker:
         if key not in self.cache:
             found = self._article_candidates(name)
             for q in dict.fromkeys([f"{name} {query}".strip(), f"{name} wrestler", name]):
-                hits = bing(q) or duckduckgo(q)
+                hits = bing(q)
+                if not any(names_person(t, name) for _, t in hits):
+                    if hits:
+                        print(f"  Bing's first titles: {[t[:70] for _, t in hits[:3]]}")
+                    hits = hits + duckduckgo(q)
                 print(f"Search {q!r}: {len(hits)} results, "
                       f"{sum(names_person(t, name) for _, t in hits)} name {name}")
                 hits = [(u, t) for u, t in hits if names_person(t, name) and _usable(u, t)]

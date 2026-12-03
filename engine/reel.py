@@ -87,6 +87,8 @@ def todays_stories(config):
 
 def write_script(stories, model):
     script = writer.ask_json(PROMPT.format(stories=writer.story_material(stories)), model)
+    if isinstance(script, list):  # the backup model sometimes wraps the answer in a list
+        script = next((item for item in script if isinstance(item, dict)), {})
     index = int(script.get("story_index", 0))
     story = stories[index if 0 <= index < len(stories) else 0]
     segments = script.get("segments") or []
@@ -162,17 +164,21 @@ def well_known(name):
     photos of them. Unknown names (a new signing, a wrestler's relative) give Reels full of the wrong people."""
     if not name:
         return False
-    try:
-        response = requests.get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{name.strip().replace(' ', '_')}",
-                                headers={"User-Agent": "HeadOfTheTableTalkReels/1.0 (github.com/MoshikTwig/hott-reels-engine)"},
-                                timeout=20)
-        if not response.ok:
-            return False
-        page = response.json()
-    except (requests.RequestException, ValueError):
-        return False
-    text = f"{page.get('description', '')} {page.get('extract', '')}".lower()
-    return page.get("type") == "standard" and "wrestl" in text
+    # One-word ring names ("Asuka") often land on a disambiguation page, so the "(wrestler)" page is tried too.
+    for title in (name.strip(), f"{name.strip()} (wrestler)"):
+        try:
+            response = requests.get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{title.replace(' ', '_')}",
+                                    headers={"User-Agent": "HeadOfTheTableTalkReels/1.0 "
+                                                           "(github.com/MoshikTwig/hott-reels-engine)"}, timeout=20)
+            if not response.ok:
+                continue
+            page = response.json()
+        except (requests.RequestException, ValueError):
+            continue
+        text = f"{page.get('description', '')} {page.get('extract', '')}".lower()
+        if page.get("type") == "standard" and "wrestl" in text:
+            return True
+    return False
 
 
 class Prefetched:
