@@ -52,6 +52,7 @@ jobs:
           done
 
       - name: Make the Reel
+        id: make
         if: ${{ !inputs.send_existing }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -92,13 +93,14 @@ jobs:
           PY
 
       - name: Listen for the Post or Skip tap
-        if: ${{ steps.sent.outcome == 'success' }}
+        # Also after a failed send step: Telegram often has the video even when the reply was cut off.
+        if: ${{ !cancelled() && steps.sent.outcome != 'skipped' && (steps.make.outcome == 'success' || inputs.send_existing) }}
         run: gh workflow run reel-approval.yml -f wait=300
         env:
           GH_TOKEN: ${{ github.token }}
 
       - name: Say on Telegram that no Reel came
-        if: ${{ failure() && inputs.notify }}
+        if: ${{ failure() && inputs.notify && steps.make.outcome == 'failure' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

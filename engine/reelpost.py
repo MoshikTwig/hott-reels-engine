@@ -33,6 +33,16 @@ def _poll(wait):
     return response.json().get("result")
 
 
+def _quiet(method, **data):
+    """A Telegram call whose failure must never stop the post: answering an old tap ("query is too old") or
+    removing buttons that are already gone."""
+    try:
+        return _telegram(method, **data)
+    except requests.RequestException as error:
+        print(f"Telegram {method} didn't work ({error}); carrying on.")
+        return None
+
+
 def taps(wait=0):
     """New button taps on our Reel messages, as (callback id, action, date, message). Confirms them with Telegram."""
     if not wait:
@@ -101,20 +111,20 @@ def handle(queue, wait=0):
         status_file = queue / f"{date}-reel" / "status.json"
         status = json.loads(status_file.read_text()) if status_file.exists() else None
         if not status:
-            _telegram("answerCallbackQuery", callback_query_id=callback_id, text="That Reel is no longer available.")
+            _quiet("answerCallbackQuery", callback_query_id=callback_id, text="That Reel is no longer available.")
             continue
         if status["state"] != "waiting":
-            _telegram("answerCallbackQuery", callback_query_id=callback_id, text=f"Already {status['state']}.")
+            _quiet("answerCallbackQuery", callback_query_id=callback_id, text=f"Already {status['state']}.")
             continue
         if message.get("message_id"):
-            _telegram("editMessageReplyMarkup", chat_id=message["chat"]["id"], message_id=message["message_id"],
+            _quiet("editMessageReplyMarkup", chat_id=message["chat"]["id"], message_id=message["message_id"],
                       reply_markup=json.dumps({"inline_keyboard": []}))
         if action == "skip":
             status["state"] = "skipped"
-            _telegram("answerCallbackQuery", callback_query_id=callback_id, text="Skipped. Nothing was posted.")
+            _quiet("answerCallbackQuery", callback_query_id=callback_id, text="Skipped. Nothing was posted.")
             notify.send_text(f"Skipped today's Reel ({status.get('title', '')}). Nothing was posted.")
         elif action == "post":
-            _telegram("answerCallbackQuery", callback_query_id=callback_id, text="Posting it now.")
+            _quiet("answerCallbackQuery", callback_query_id=callback_id, text="Posting it now.")
             error = post_reel(status)
             if error:
                 status["state"] = "approved"
