@@ -189,6 +189,7 @@ class WebPhotoPicker:
         self.best = {}
         self.article = None
         self.news = {}
+        self.by_person = {}  # name -> that person's photos, so a reuse never shows someone else
 
     def _article_candidates(self, name):
         if self.article is None:
@@ -263,8 +264,18 @@ class WebPhotoPicker:
             self.used_hashes.add(digest)
             self.last = path
             self.best.setdefault(wanted, path)
+            self.by_person.setdefault(name, []).append(path)
             print(f"Photo {index} for {name}: {url[:90]}")
             return path
+        own = self.by_person.get(name) or []
+        if own:
+            # Reuse this person's photos in turn, never the one just shown if there is another.
+            choice = next((p for p in own if p != self.last), own[0])
+            own.remove(choice)
+            own.append(choice)
+            print(f"No new web photo for {wanted!r}, reusing another photo of {name}.")
+            self.last = choice
+            return choice
         print(f"No new web photo for {wanted!r}, reusing the previous one.")
         return self.last
 
