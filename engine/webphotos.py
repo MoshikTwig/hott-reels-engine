@@ -18,7 +18,7 @@ from urllib.parse import urljoin
 
 import requests
 
-from engine import render
+from engine import faces, render
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                          "(KHTML, like Gecko) Chrome/130.0 Safari/537.36",
@@ -203,7 +203,9 @@ class WebPhotoPicker:
         if key not in self.cache:
             found = self._article_candidates(name)
             if name not in self.news:
-                self.news[name] = [(u, t) for u, t in news_sites(name) if names_person(t, name) and _usable(u, t)]
+                # News sites often show someone else on a story, so their photos are only used with a face check.
+                self.news[name] = ([(u, t) for u, t in news_sites(name) if names_person(t, name) and _usable(u, t)]
+                                   if faces.reference(name) is not None else [])
             found += self.news[name]
             for q in dict.fromkeys([f"{name} {query}".strip(), f"{name} wrestler", name]):
                 hits = bing(q)
@@ -233,7 +235,7 @@ class WebPhotoPicker:
         path = self.workdir / f"photo_{index}.jpg"
         tries = 0
         for url, title in self._candidates(name, query):
-            if url in self.used_urls or tries >= 10:
+            if url in self.used_urls or tries >= 25:
                 continue
             tries += 1
             self.used_urls.add(url)
@@ -254,6 +256,9 @@ class WebPhotoPicker:
             except OSError:
                 continue
             if render.cv2 is not None and not render.has_face(path):
+                continue
+            if faces.shows(path, name) is False:
+                print(f"  Not {name}: {url[:90]}")
                 continue
             self.used_hashes.add(digest)
             self.last = path
