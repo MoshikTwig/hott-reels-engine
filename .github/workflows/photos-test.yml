@@ -1,0 +1,30 @@
+name: Photo search test
+
+# Try the Reel photo search for a few names and print what it finds. Posts nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      names:
+        description: Names to try, separated by commas
+        default: "Will Ospreay | AEW, MJF | AEW, Nick Dinsmore | WWE"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - env:
+          NAMES: ${{ inputs.names }}
+        run: |
+          IFS=',' read -ra list <<< "$NAMES"
+          args=(); for n in "${list[@]}"; do args+=("$(echo "$n" | xargs)"); done
+          python -m engine.webphotos "${args[@]}"

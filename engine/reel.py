@@ -204,9 +204,8 @@ def find_photos(script, out_dir):
     for i, segment in enumerate(script["segments"][:-1]):
         for key, wanted in [(str(i), segment.get("image")),
                             *((f"{i}_{k}", shot) for k, shot in enumerate(segment.get("shots") or [], 1))]:
-            before = len(picker.used_hashes)
             path = picker.photo_for(wanted, key)
-            if path and len(picker.used_hashes) > before:
+            if path:  # a reused photo is recorded too, so the renderer shows that one and not the last frame
                 found[key] = path
     distinct = len(set(found.values()))
     if found and "0" not in found:  # the hook must never open on an empty frame

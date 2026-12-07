@@ -1,0 +1,120 @@
+"""Check that a photo really shows a given person, by comparing faces with the photo on their Wikipedia page.
+
+News sites often put a different wrestler's photo on a story (the opponent, or a stock picture), and image
+search titles can lie the same way. A photo only counts when its main face matches the person's reference face.
+Uses OpenCV's free YuNet (find faces) and SFace (compare faces) models, downloaded once into assets/models/.
+"""
+
+import os
+from pathlib import Path
+
+import requests
+
+try:
+    import cv2
+    import numpy as np
+except ImportError:  # pragma: no cover
+    cv2 = None
+
+MODELS = Path(__file__).resolve().parent.parent / "assets" / "models"
+ZOO = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models"
+DETECTOR = ("face_detection_yunet_2023mar.onnx", f"{ZOO}/face_detection_yunet/face_detection_yunet_2023mar.onnx")
+RECOGNIZER = ("face_recognition_sface_2021dec.onnx", f"{ZOO}/face_recognition_sface/face_recognition_sface_2021dec.onnx")
+SAME_PERSON = 0.40  # SFace's own cut-off is 0.363; a little stricter, a wrong face is worse than a missing one
+WIKI_HEADERS = {"User-Agent": "HeadOfTheTableTalkReels/1.0 (github.com/MoshikTwig/hott-reels-engine)"}
+
+_models = None
+_references = {}
+
+
+def _model(name, url):
+    path = MODELS / name
+    if not path.exists() or path.stat().st_size < 10000:
+        MODELS.mkdir(parents=True, exist_ok=True)
+        response = requests.get(url, timeout=120)
+        response.raise_for_status()
+        path.write_bytes(response.content)
+    return str(path)
+
+
+def available():
+    """True when the face models could be loaded."""
+    global _models
+    if _models is None:
+        _models = False
+        if cv2 is not None and hasattr(cv2, "FaceRecognizerSF"):
+            try:
+                detector = cv2.FaceDetectorYN.create(_model(*DETECTOR), "", (320, 320), 0.8)
+                recognizer = cv2.FaceRecognizerSF.create(_model(*RECOGNIZER), "")
+                _models = (detector, recognizer)
+            except (requests.RequestException, cv2.error, OSError) as error:
+                print(f"Face check unavailable: {error}")
+    return bool(_models)
+
+
+def _features(image):
+    """Each face in the picture as (area, feature), biggest first."""
+    detector, recognizer = _models
+    height, width = image.shape[:2]
+    scale = min(1.0, 1280 / max(height, width))
+    if scale < 1:
+        image = cv2.resize(image, (int(width * scale), int(height * scale)))
+    detector.setInputSize((image.shape[1], image.shape[0]))
+    _, faces = detector.detect(image)
+    found = []
+    for face in faces if faces is not None else []:
+        aligned = recognizer.alignCrop(image, face)
+        found.append((float(face[2] * face[3]), recognizer.feature(aligned)))
+    return sorted(found, key=lambda item: -item[0])
+
+
+def _read(data):
+    return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+
+
+def reference(name):
+    """The person's face from their Wikipedia photo, or None."""
+    if name in _references:
+        return _references[name]
+    _references[name] = None
+    if not available():
+        return None
+    for title in (f"{name} (wrestler)", name):
+        try:
+            page = requests.get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{title.replace(' ', '_')}",
+                                headers=WIKI_HEADERS, timeout=20)
+            info = page.json() if page.ok else {}
+            if info.get("type") != "standard" or "wrestl" not in (info.get("description", "") + info.get("extract", "")).lower():
+                continue
+            source = (info.get("originalimage") or info.get("thumbnail") or {}).get("source")
+            if not source:
+                continue
+            image = _read(requests.get(source, headers=WIKI_HEADERS, timeout=30).content)
+            faces = _features(image) if image is not None else []
+            if faces:
+                _references[name] = faces[0][1]
+                print(f"Reference face for {name}: {source[:90]}")
+                return _references[name]
+        except (requests.RequestException, ValueError, cv2.error):
+            continue
+    print(f"No reference face for {name}.")
+    return None
+
+
+def shows(path, name):
+    """True when the biggest face in the photo is the person. None when there is nothing to compare with."""
+    ref = reference(name)
+    if ref is None:
+        return None
+    _, recognizer = _models
+    image = cv2.imread(str(path))
+    faces = _features(image) if image is not None else []
+    if not faces:
+        return False
+    score = recognizer.match(ref, faces[0][1], cv2.FaceRecognizerSF_FR_COSINE)
+    return score >= SAME_PERSON
+
+
+if __name__ == "__main__" and os.environ.get("FACES_TEST"):
+    import sys
+    print(shows(sys.argv[1], sys.argv[2]))
