@@ -71,18 +71,9 @@ def article_images(link):
     return [urljoin(link, html.unescape(u)) for u in dict.fromkeys(urls)]
 
 
-def bing(query, count=40):
-    """Image search results as (image url, title). Bing's image page holds them as JSON in each tile."""
-    try:
-        page = requests.get("https://www.bing.com/images/async", headers=HEADERS, timeout=30, params={
-            "q": query, "first": 0, "count": count, "qft": "+filterui:imagesize-large", "adlt": "strict",
-            "mmasync": 1})
-        page.raise_for_status()
-    except requests.RequestException as error:
-        print(f"Image search failed for {query!r}: {error}")
-        return []
+def _bing_tiles(text):
     results = []
-    for blob in re.findall(r'\bm="(\{[^"]+\})"', page.text):
+    for blob in re.findall(r'\bm="(\{[^"]+\})"', text):
         try:
             data = json.loads(html.unescape(blob))
         except ValueError:
@@ -92,13 +83,39 @@ def bing(query, count=40):
     return results
 
 
+def bing(query, count=40):
+    """Image search results as (image url, title). Bing's image page holds them as JSON in each tile.
+
+    Bing's quick "async" address sometimes ignores the query and returns unrelated pictures, so when nothing
+    it returns names the first word of the query, the normal results page is read instead."""
+    first_word = (re.findall(r"[A-Za-z0-9']{3,}", query) or [""])[0].lower()
+    results = []
+    for url, params in (("https://www.bing.com/images/async", {"q": query, "first": 0, "count": count,
+                                                               "qft": "+filterui:imagesize-large", "adlt": "strict",
+                                                               "mmasync": 1}),
+                        ("https://www.bing.com/images/search", {"q": query, "qft": "+filterui:imagesize-large",
+                                                                "form": "IRFLTR", "first": 1})):
+        try:
+            page = requests.get(url, headers=HEADERS, timeout=30, params=params)
+            page.raise_for_status()
+        except requests.RequestException as error:
+            print(f"Image search failed for {query!r}: {error}")
+            continue
+        results = _bing_tiles(page.text)
+        if any(first_word in t.lower() for _, t in results):
+            return results
+    return results
+
+
 def duckduckgo(query, count=40):
     """Backup search, used when Bing returns nothing."""
     try:
         token_page = requests.get("https://duckduckgo.com/", params={"q": query, "iax": "images", "ia": "images"},
                                   headers=HEADERS, timeout=30)
-        vqd = re.search(r'vqd=["\']?([\d-]+)', token_page.text)
+        vqd = (re.search(r'vqd=["\']?([\d-]+)', token_page.text)
+               or re.search(r'vqd["\']?\s*[:=]\s*["\']([\w-]+)["\']', token_page.text))
         if not vqd:
+            print(f"Backup image search: no search token for {query!r}")
             return []
         page = requests.get("https://duckduckgo.com/i.js", headers={**HEADERS, "Referer": "https://duckduckgo.com/"},
                             timeout=30, params={"l": "us-en", "o": "json", "q": query, "vqd": vqd.group(1),
@@ -131,6 +148,34 @@ def _usable(url, title):
             and any(h in low for h in NEWS_HOSTS))
 
 
+# WordPress news sites whose search API is open: each article's featured image is a real event or press photo.
+WP_SITES = ("wrestlingnews.co", "www.ringsidenews.com", "www.wrestlingheadlines.com", "www.ewrestlingnews.com",
+            "wrestletalk.com", "www.wrestlezone.com", "www.pwmania.com")
+
+
+def news_sites(name, count=40):
+    """Featured photos of recent articles that name the person in their headline, as (image url, title)."""
+    results = []
+    for site in WP_SITES:
+        try:
+            page = requests.get(f"https://{site}/wp-json/wp/v2/posts", headers=HEADERS, timeout=20, params={
+                "search": name, "per_page": 20, "_embed": "wp:featuredmedia", "_fields": "title,link,_embedded,_links"})
+            if not page.ok:
+                continue
+            posts = page.json()
+        except (requests.RequestException, ValueError):
+            continue
+        for post in posts if isinstance(posts, list) else []:
+            title = html.unescape(re.sub(r"<[^>]+>", "", (post.get("title") or {}).get("rendered", "")))
+            for media in (post.get("_embedded") or {}).get("wp:featuredmedia") or []:
+                if isinstance(media, dict) and media.get("source_url"):
+                    results.append((media["source_url"], f"{title} {media.get('alt_text', '')} {post.get('link', '')}"))
+        if len(results) >= count:
+            break
+    print(f"News sites for {name!r}: {len(results)} photos, {sum(names_person(t, name) for _, t in results)} name them")
+    return results[:count]
+
+
 class WebPhotoPicker:
     """Same job as images.PhotoPicker, but for news: photos from the article and the web."""
 
@@ -143,6 +188,7 @@ class WebPhotoPicker:
         self.last = None
         self.best = {}
         self.article = None
+        self.news = {}
 
     def _article_candidates(self, name):
         if self.article is None:
@@ -156,12 +202,17 @@ class WebPhotoPicker:
         key = (name, query)
         if key not in self.cache:
             found = self._article_candidates(name)
+            if name not in self.news:
+                self.news[name] = [(u, t) for u, t in news_sites(name) if names_person(t, name) and _usable(u, t)]
+            found += self.news[name]
             for q in dict.fromkeys([f"{name} {query}".strip(), f"{name} wrestler", name]):
                 hits = bing(q)
                 if not any(names_person(t, name) for _, t in hits):
                     if hits:
                         print(f"  Bing's first titles: {[t[:70] for _, t in hits[:3]]}")
                     hits = hits + duckduckgo(q)
+                    if not any(names_person(t, name) for _, t in hits):
+                        print(f"  Second search's first titles: {[t[:70] for _, t in hits[-3:]]}")
                 print(f"Search {q!r}: {len(hits)} results, "
                       f"{sum(names_person(t, name) for _, t in hits)} name {name}")
                 hits = [(u, t) for u, t in hits if names_person(t, name) and _usable(u, t)]
@@ -218,5 +269,6 @@ class WebPhotoPicker:
 
 if __name__ == "__main__":
     picker = WebPhotoPicker(Path("out/photos-test"))
-    for i in range(4):
-        picker.photo_for(sys.argv[1], i)
+    for wanted in sys.argv[1:]:
+        found = {picker.photo_for(wanted, i) for i in range(6)}
+        print(f"{wanted}: {len(found - {None})} distinct photos")
