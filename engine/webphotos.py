@@ -203,8 +203,11 @@ LOOKALIKE_BITS = 10
 
 def batch(url):
     """A news site's upload folder for one month ("ringsidenews.com/2026/12"). Its stories about one interview
-    all carry screenshots of the same video, so only one photo is taken from each folder."""
-    found = re.search(r"//(?:www\.)?([^/]+)/.*?/((?:19|20)\d\d/\d\d)/", url.lower())
+    all carry screenshots of the same video, so only one photo is taken from each folder. A gallery folder is
+    one photo shoot, so it counts once too."""
+    low = url.lower()
+    found = (re.search(r"//(?:www\.)?([^/]+)/.*?/(gallery/[^/]+)/", low)  # one photo shoot
+             or re.search(r"//(?:www\.)?([^/]+)/.*?/((?:19|20)\d\d/\d\d)/", low))
     return f"{found.group(1)}/{found.group(2)}" if found else None  # fingerprints this close (out of 64) are the same photo
 
 
