@@ -176,6 +176,49 @@ def news_sites(name, count=40):
     return results[:count]
 
 
+def picture_id(url):
+    """The same picture in another size counts once: ".../x-1024x576.jpg?w=800" and ".../x.jpg" match,
+    and so do two copies of one Getty photo, even on different sites."""
+    low = url.lower().split("?")[0]
+    getty = re.search(r"gettyimages-(\d{6,})", low)
+    if getty:
+        return f"getty:{getty.group(1)}"
+    folder, _, name = low.rpartition("/")
+    name = re.sub(r"-(?:\d{2,4}x\d{2,4}|scaled|e\d{10,})(?=[.-])", "", name)
+    return folder + "/" + re.sub(r"\.(?:jpe?g|png|webp|avif)$", "", name)
+
+
+def look(path):
+    """A 64-bit picture fingerprint (difference hash): the same photo resized, recompressed or lightly cropped
+    gives almost the same bits, a different photo does not."""
+    from PIL import Image, ImageOps
+    with Image.open(path) as img:
+        small = ImageOps.exif_transpose(img).convert("L").resize((9, 8), Image.LANCZOS)
+    px = list(small.getdata())
+    return sum(1 << i for i in range(64) if px[(i // 8) * 9 + i % 8] > px[(i // 8) * 9 + i % 8 + 1])
+
+
+LOOKALIKE_BITS = 10
+
+
+def batch(url):
+    """A news site's upload folder for one month ("ringsidenews.com/2026/12"). Its stories about one interview
+    all carry screenshots of the same video, so only one photo is taken from each folder. A gallery folder is
+    one photo shoot, so it counts once too."""
+    low = url.lower()
+    found = (re.search(r"//(?:www\.)?([^/]+)/.*?/(gallery/[^/]+)/", low)  # one photo shoot
+             or re.search(r"//(?:www\.)?([^/]+)/.*?/((?:19|20)\d\d/\d\d)/", low))
+    return f"{found.group(1)}/{found.group(2)}" if found else None  # fingerprints this close (out of 64) are the same photo
+
+
+def lookalike(a, b):
+    return bin(a ^ b).count("1") <= LOOKALIKE_BITS
+
+
+# More searches when the first ones run out: different shows and moments give different photos.
+EXTRA_QUERIES = ("WWE", "Raw", "SmackDown", "entrance", "in ring", "promo", "match", "backstage")
+
+
 class WebPhotoPicker:
     """Same job as images.PhotoPicker, but for news: photos from the article and the web."""
 
@@ -185,6 +228,9 @@ class WebPhotoPicker:
         self.story = story or {}
         self.cache = {}
         self.used_urls, self.used_hashes = set(), set()
+        self.used_ids, self.used_batches = set(), set()
+        self.shown = []  # (fingerprint, main face) of every photo picked, to keep out near copies
+        self.extra = {}  # name -> how many extra searches were tried
         self.last = None
         self.best = {}
         self.article = None
@@ -222,10 +268,37 @@ class WebPhotoPicker:
                 # Photos of two people ("X vs Y", "X and Y") may show the other one, so they go last.
                 hits.sort(key=lambda hit: bool(re.search(r"\bvs\.?\b|\bversus\b| & | and |\bwith\b", hit[1], re.I)))
                 found += hits
-                if len(found) >= 12:
+                if len(found) >= 30:
                     break
             self.cache[key] = found
         return self.cache[key]
+
+    def _more(self, name):
+        """One more search for the person, for when every candidate so far was used or was a near copy."""
+        tried = self.extra.get(name, 0)
+        if tried >= len(EXTRA_QUERIES):
+            return []
+        self.extra[name] = tried + 1
+        q = f"{name} {EXTRA_QUERIES[tried]}"
+        hits = bing(q)
+        if not any(names_person(t, name) for _, t in hits):
+            hits = hits + duckduckgo(q)
+        hits = [(u, t) for u, t in hits if names_person(t, name) and _usable(u, t)]
+        print(f"Extra search {q!r}: {len(hits)} usable")
+        return hits
+
+    def _near_copy(self, path):
+        """True when the photo is the same picture as one already picked (resized, recropped or recompressed)."""
+        try:
+            mark = look(path)
+        except OSError:
+            return True
+        face = faces.main_face(path)
+        for other_mark, other_face in self.shown:
+            if lookalike(mark, other_mark) or faces.same_shot(face, other_face):
+                return True
+        self._pending = (mark, face)
+        return False
 
     def photo_for(self, wanted, index, reuse=False):
         if not wanted:
@@ -234,9 +307,21 @@ class WebPhotoPicker:
         if reuse and wanted in self.best:
             return self.best[wanted]
         path = self.workdir / f"photo_{index}.jpg"
-        tries = 0
-        for url, title in self._candidates(name, query):
-            if url in self.used_urls or tries >= 25:
+        candidates = list(self._candidates(name, query))
+        while True:
+            path_found = self._try(candidates, name, wanted, index, path)
+            if path_found:
+                return path_found
+            more = self._more(name)
+            if not more:
+                break
+            candidates = more
+        return self._reuse(name, wanted)
+
+    def _try(self, candidates, name, wanted, index, path, tries=0):
+        for url, title in candidates:
+            if (url in self.used_urls or picture_id(url) in self.used_ids or batch(url) in self.used_batches
+                    or tries >= 25):
                 continue
             tries += 1
             self.used_urls.add(url)
@@ -261,12 +346,23 @@ class WebPhotoPicker:
             if faces.shows(path, name) is False:
                 print(f"  Not {name}: {url[:90]}")
                 continue
+            if self._near_copy(path):
+                print(f"  Same photo as one already used: {url[:90]}")
+                self.used_hashes.add(digest)
+                continue
+            self.shown.append(self._pending)
+            self.used_ids.add(picture_id(url))
+            if batch(url):
+                self.used_batches.add(batch(url))
             self.used_hashes.add(digest)
             self.last = path
             self.best.setdefault(wanted, path)
             self.by_person.setdefault(name, []).append(path)
             print(f"Photo {index} for {name}: {url[:90]}")
             return path
+        return None
+
+    def _reuse(self, name, wanted):
         own = self.by_person.get(name) or []
         if own:
             # Reuse this person's photos in turn, never the one just shown if there is another.

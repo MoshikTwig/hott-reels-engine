@@ -1,0 +1,66 @@
+{
+  "story_index": 2,
+  "main_person": "Ric Flair",
+  "title": "Ric Flair on WrestleMania in Saudi Arabia",
+  "segments": [
+    {
+      "voice": "Here's the real reason Ric Flair doubts WrestleMania in Saudi Arabia.",
+      "screen": "THE REAL REASON WRESTLEMANIA IN SAUDI ARABIA?",
+      "pointer": true,
+      "image": "Ric Flair | interview",
+      "shots": [
+        "Ric Flair | smiling",
+        "Ric Flair | speaking"
+      ],
+      "stamp": null,
+      "style": null
+    },
+    {
+      "voice": "Ric Flair believes WWE could lose the American market if they host it abroad.",
+      "style": "report",
+      "headline": "Ric Flair Warns Of American Market Loss",
+      "highlight": "Ric Flair",
+      "tag": "REPORT",
+      "image": "Ric Flair | gesture",
+      "shots": [
+        "Ric Flair | talking",
+        "Ric Flair | expression"
+      ],
+      "pointer": false,
+      "stamp": null,
+      "screen": ""
+    },
+    {
+      "voice": "The wrestling legend expressed his doubts during a recent media interview.",
+      "stamp": "REPORTEDLY",
+      "image": "Ric Flair | podcast setup",
+      "shots": [
+        "Ric Flair | posing",
+        "Ric Flair | close up"
+      ],
+      "pointer": false,
+      "screen": "",
+      "style": null
+    },
+    {
+      "voice": "Will WWE bring WrestleMania to Saudi Arabia?",
+      "screen": "WRESTLEMANIA IN SAUDI ARABIA?",
+      "vote": [
+        "Yes",
+        "No"
+      ],
+      "pointer": false,
+      "stamp": null,
+      "style": null
+    }
+  ],
+  "caption": "RIC FLAIR DISCUSSES WRESTLEMANIA. WRESTLING LEGEND RIC FLAIR SAYS WWE COULD LOSE THE AMERICAN MARKET. Comment one or two. 1 for Yes, 2 for No. #HeadOfTheTableTalk #RicFlair #WrestleMania #WWE #WrestlingNews",
+  "story": {
+    "title": "Ric Flair: WWE could \u201close American market altogether\u201d by holding WrestleMania in Saudi Arabia",
+    "summary": "Wrestling legend Ric Flair recently expressed doubt that WWE will follow through with its plans to hold WrestleMania 43 in Saudi Arabia \u201cI don\u2019t think it\u2019ll happen,\u201d the WWE Fall of Famer \u2014 and current AEW employee \u2014 said during a recent interview with Mona Nawwas of Theonemona. Flair then added, \u201cIf that happens, they\u2019ll [\u2026]",
+    "link": "https://www.cagesideseats.com/wwe/490531/ric-flair-worried-wwe-lose-american-market-completely-wrestlemania-saudi-arabia",
+    "source": "Cageside Seats",
+    "published": 1796680800,
+    "image": "https://platform.cagesideseats.com/wp-content/uploads/sites/54/2026/10/gettyimages-2295556491.jpg?quality=90&strip=all&crop=0,0,100,100"
+  }
+}
