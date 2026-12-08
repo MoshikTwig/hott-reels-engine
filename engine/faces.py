@@ -101,8 +101,30 @@ def reference(name):
     return None
 
 
+SECOND_FACE = 0.6  # another face this big next to the person's: the Reel's crop may land on that one instead
+SAME_SHOT = 0.80  # two photos whose main faces match this closely are the same picture, cropped or resized
+
+
+def main_face(path):
+    """The feature of the biggest face in the photo, or None."""
+    if not available():
+        return None
+    image = cv2.imread(str(path))
+    faces = _features(image) if image is not None else []
+    return faces[0][1] if faces else None
+
+
+def same_shot(a, b):
+    """True when two main-face features come from the same picture (a different crop or size of it).
+    Different photos of one person score about 0.4 to 0.7; the same photo again scores well above 0.8."""
+    if a is None or b is None or not available():
+        return False
+    return _models[1].match(a, b, cv2.FaceRecognizerSF_FR_COSINE) >= SAME_SHOT
+
+
 def shows(path, name):
-    """True when the biggest face in the photo is the person. None when there is nothing to compare with."""
+    """True when the biggest face in the photo is the person and nobody else's face is nearly as big.
+    None when there is nothing to compare with."""
     ref = reference(name)
     if ref is None:
         return None
@@ -110,6 +132,8 @@ def shows(path, name):
     image = cv2.imread(str(path))
     faces = _features(image) if image is not None else []
     if not faces:
+        return False
+    if len(faces) > 1 and faces[1][0] >= SECOND_FACE * faces[0][0]:
         return False
     score = recognizer.match(ref, faces[0][1], cv2.FaceRecognizerSF_FR_COSINE)
     return score >= SAME_PERSON
