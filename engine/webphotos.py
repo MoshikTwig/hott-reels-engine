@@ -198,7 +198,14 @@ def look(path):
     return sum(1 << i for i in range(64) if px[(i // 8) * 9 + i % 8] > px[(i // 8) * 9 + i % 8 + 1])
 
 
-LOOKALIKE_BITS = 10  # fingerprints this close (out of 64) are the same photo
+LOOKALIKE_BITS = 10
+
+
+def batch(url):
+    """A news site's upload folder for one month ("ringsidenews.com/2026/12"). Its stories about one interview
+    all carry screenshots of the same video, so only one photo is taken from each folder."""
+    found = re.search(r"//(?:www\.)?([^/]+)/.*?/((?:19|20)\d\d/\d\d)/", url.lower())
+    return f"{found.group(1)}/{found.group(2)}" if found else None  # fingerprints this close (out of 64) are the same photo
 
 
 def lookalike(a, b):
@@ -218,7 +225,7 @@ class WebPhotoPicker:
         self.story = story or {}
         self.cache = {}
         self.used_urls, self.used_hashes = set(), set()
-        self.used_ids = set()
+        self.used_ids, self.used_batches = set(), set()
         self.shown = []  # (fingerprint, main face) of every photo picked, to keep out near copies
         self.extra = {}  # name -> how many extra searches were tried
         self.last = None
@@ -310,7 +317,8 @@ class WebPhotoPicker:
 
     def _try(self, candidates, name, wanted, index, path, tries=0):
         for url, title in candidates:
-            if url in self.used_urls or picture_id(url) in self.used_ids or tries >= 25:
+            if (url in self.used_urls or picture_id(url) in self.used_ids or batch(url) in self.used_batches
+                    or tries >= 25):
                 continue
             tries += 1
             self.used_urls.add(url)
@@ -341,6 +349,8 @@ class WebPhotoPicker:
                 continue
             self.shown.append(self._pending)
             self.used_ids.add(picture_id(url))
+            if batch(url):
+                self.used_batches.add(batch(url))
             self.used_hashes.add(digest)
             self.last = path
             self.best.setdefault(wanted, path)
