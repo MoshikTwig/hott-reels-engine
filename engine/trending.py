@@ -40,8 +40,12 @@ def google_headlines():
     found = []
     for query in GOOGLE_QUERIES:
         try:
-            page = requests.get(GOOGLE_NEWS, params={"q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"},
-                                headers=HEADERS, timeout=30)
+            for pause in (3, 30):  # Google News answers 429 to quick repeat requests: pause, then once more
+                time.sleep(pause)
+                page = requests.get(GOOGLE_NEWS, params={"q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"},
+                                    headers=HEADERS, timeout=30)
+                if page.status_code != 429:
+                    break
             page.raise_for_status()
             root = ElementTree.fromstring(page.content)
         except (requests.RequestException, ElementTree.ParseError) as error:

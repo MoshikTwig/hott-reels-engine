@@ -45,7 +45,7 @@ concurrency:
 jobs:
   reel:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 100  # the afternoon Reel waits up to an hour for 15:50 before it starts
     env:
       PYTHONUNBUFFERED: "1"
     steps:
@@ -94,7 +94,11 @@ jobs:
           STORY: ${{ inputs.story }}
           SCRIPT: ${{ inputs.script }}
           EXTRA: ${{ inputs.afternoon && '--afternoon' || inputs.extra && '--extra' || '' }}
-        run: python -m engine.reel --no-notify $EXTRA ${STORY:+--story "$STORY"} ${SCRIPT:+--script "$SCRIPT"}
+        # Gemini is sometimes busy for a few minutes (503): one more try after a pause.
+        run: |
+          python -m engine.reel --no-notify $EXTRA ${STORY:+--story "$STORY"} ${SCRIPT:+--script "$SCRIPT"} || {
+            echo "Trying again in 5 minutes"; sleep 300
+            python -m engine.reel --no-notify $EXTRA ${STORY:+--story "$STORY"} ${SCRIPT:+--script "$SCRIPT"}; }
 
       - name: Use the Reel already waiting
         if: ${{ inputs.send_existing }}
