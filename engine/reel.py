@@ -152,7 +152,11 @@ def morning_story(date, suffix=""):
         response = requests.get(url, params={"t": int(dt.datetime.now(dt.UTC).timestamp())}, timeout=30)
         if response.ok:
             status = response.json()
-            return {"link": status.get("story_link", ""), "title": status.get("story_title", "")}
+            # Reels made before the story was recorded only have their own title and caption headline.
+            headline = (status.get("caption") or "").split("\n")[0]
+            return {"link": status.get("story_link", ""),
+                    "title": status.get("story_title") or headline or status.get("title", ""),
+                    "reel_title": status.get("title", "")}
     except (requests.RequestException, ValueError) as error:
         print(f"Could not read today's Reel: {error}")
     return None
@@ -166,7 +170,7 @@ def todays_reel_stories(date, but=None):
             story = morning_story(date, suffix)
             if story:
                 print(f"Already a Reel today about: {story['title'] or story['link']}")
-                used += [story["link"], story["title"]]
+                used += [story["link"], story["title"], story["reel_title"].replace("The Real Reason", "")]
     return [u for u in used if u]
 
 

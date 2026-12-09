@@ -110,9 +110,9 @@ def rank(stories, headlines, posts, now=None):
 
 
 def hot_stories(config, skip=(), limit=8):
-    """Today's stories, hottest first, leaving out the stories in `skip` (titles or links of today's Reels)."""
+    """Today's stories, hottest first, leaving out anything close to `skip` (titles or links of today's Reels)."""
     stories = [s for s in recent_stories(config["feeds"])
-               if not any(used and (used == s["link"] or feeds.same_story(used, s["title"])) for used in skip)]
+               if not any(used and (used == s["link"] or related(used, s["title"])) for used in skip)]
     ranked = rank(stories, google_headlines(), reddit_posts())
     for story in ranked[:limit]:
         print(f"  heat {story['heat']:>5}  {story['title']}")
