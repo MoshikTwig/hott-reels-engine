@@ -47,8 +47,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      - name: Make the afternoon Reel (it waits until 15:50 Israel time, then arrives at 16:00)
+        if: ${{ steps.due.outputs.afternoon == 'make' }}
+        run: gh workflow run daily-reel.yml -f afternoon=true
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - name: Check the Reel's Post / Skip buttons (backup)
-        if: ${{ steps.due.outputs.reel == 'check' }}
+        if: ${{ steps.due.outputs.reel == 'check' || steps.due.outputs.afternoon == 'check' }}
         run: gh workflow run reel-approval.yml -f wait=0
         env:
           GH_TOKEN: ${{ github.token }}

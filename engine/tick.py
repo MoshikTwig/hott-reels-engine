@@ -43,9 +43,25 @@ def decide_reel(now, posts, reel):
     return "check" if reel.get("state") == "waiting" else "nothing"
 
 
-def _todays_reel(now):
+AFTERNOON = (15, 20)  # Israel hours in which the afternoon Reel may be started; it goes out at 16:00
+
+
+def decide_afternoon(now, reel):
+    """reel: today's afternoon Reel status.json, or None when it wasn't made yet.
+
+    Make's clock wakes Tick at 15:00 and 16:00 Israel time (and GitHub's timer now and then). The first wake from
+    15:00 on starts the afternoon Reel, which waits until 15:50 to look for the hottest story and arrives at 16:00.
+    A later wake is the backup when that run didn't happen. Starting it twice is harmless: the second run stops
+    when it sees the Reel is already there.
+    """
+    if reel is None:
+        return "make" if AFTERNOON[0] <= now.astimezone(ZONE).hour < AFTERNOON[1] else "nothing"
+    return "check" if reel.get("state") == "waiting" else "nothing"
+
+
+def _todays_reel(now, suffix=""):
     repo = os.environ.get("GITHUB_REPOSITORY", "MoshikTwig/hott-reels-engine")
-    url = f"https://raw.githubusercontent.com/{repo}/reel-queue/{now:%Y-%m-%d}-reel/status.json"
+    url = f"https://raw.githubusercontent.com/{repo}/reel-queue/{now:%Y-%m-%d}{suffix}-reel/status.json"
     response = requests.get(url, params={"t": int(now.timestamp())}, timeout=30)
     return response.json() if response.ok else None
 
@@ -55,10 +71,11 @@ def main():
     posts = _todays_posts(now)
     action = decide(now, posts)
     reel = decide_reel(now, posts, _todays_reel(now))
-    print(action, reel)
+    afternoon = decide_afternoon(now, _todays_reel(now, "p"))
+    print(action, reel, afternoon)
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-            out.write(f"action={action}\nreel={reel}\n")
+            out.write(f"action={action}\nreel={reel}\nafternoon={afternoon}\n")
 
 
 if __name__ == "__main__":

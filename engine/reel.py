@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 import yaml
 
-from engine import feeds, notify, run, webphotos, writer
+from engine import feeds, notify, run, trending, webphotos, writer
 
 ROOT = Path(__file__).resolve().parent.parent
 NOT_PEOPLE = {"wwe", "aew", "tna", "roh", "nxt", "raw", "smackdown", "monday night raw", "friday night smackdown",
@@ -85,8 +85,13 @@ def todays_stories(config):
     return feeds.fresh_stories(config["feeds"])
 
 
-def write_script(stories, model):
-    script = writer.ask_json(PROMPT.format(stories=writer.story_material(stories)), model)
+HOT_NOTE = ("These stories are ordered from the most talked about right now to the least. Strongly prefer the first "
+            "ones: pick a later one only when the first ones have no real question to answer.\n\n")
+
+
+def write_script(stories, model, hot=False):
+    material = (HOT_NOTE if hot else "") + writer.story_material(stories)
+    script = writer.ask_json(PROMPT.format(stories=material), model)
     if isinstance(script, list):  # the backup model sometimes wraps the answer in a list
         script = next((item for item in script if isinstance(item, dict)), {})
     index = int(script.get("story_index", 0))
@@ -136,18 +141,37 @@ def write_script(stories, model):
     return script
 
 
-def morning_story(date):
-    """The story of today's regular Reel (from the reel-queue branch), so an extra Reel can pick a different one."""
+SUFFIXES = {"": "Today's Reel", "x": "Extra Reel", "p": "Afternoon Reel"}  # <date><suffix>-reel on reel-queue
+
+
+def morning_story(date, suffix=""):
+    """The story of one of today's Reels (from the reel-queue branch), so a later Reel can pick a different one."""
     repo = os.environ.get("GITHUB_REPOSITORY", "MoshikTwig/hott-reels-engine")
-    url = f"https://raw.githubusercontent.com/{repo}/reel-queue/{date}-reel/status.json"
+    url = f"https://raw.githubusercontent.com/{repo}/reel-queue/{date}{suffix}-reel/status.json"
     try:
         response = requests.get(url, params={"t": int(dt.datetime.now(dt.UTC).timestamp())}, timeout=30)
         if response.ok:
             status = response.json()
-            return {"link": status.get("story_link", ""), "title": status.get("story_title", "")}
+            # Reels made before the story was recorded only have their own title and caption headline.
+            headline = (status.get("caption") or "").split("\n")[0]
+            return {"link": status.get("story_link", ""),
+                    "title": status.get("story_title") or headline or status.get("title", ""),
+                    "reel_title": status.get("title", "")}
     except (requests.RequestException, ValueError) as error:
         print(f"Could not read today's Reel: {error}")
     return None
+
+
+def todays_reel_stories(date, but=None):
+    """Links and titles of every Reel already made today, except the one with suffix `but`."""
+    used = []
+    for suffix in SUFFIXES:
+        if suffix != but:
+            story = morning_story(date, suffix)
+            if story:
+                print(f"Already a Reel today about: {story['title'] or story['link']}")
+                used += [story["link"], story["title"], story["reel_title"].replace("The Real Reason", "")]
+    return [u for u in used if u]
 
 
 def send_for_approval(reel, script, date):
@@ -158,7 +182,7 @@ def send_for_approval(reel, script, date):
     base = f"https://api.telegram.org/bot{token}"
     buttons = {"inline_keyboard": [[{"text": "✅ Post it", "callback_data": f"reel:post:{date}"},
                                     {"text": "❌ Skip", "callback_data": f"reel:skip:{date}"}]]}
-    label = "Extra Reel" if date.endswith("x") else "Today's Reel"
+    label = SUFFIXES.get(date[10:], "Today's Reel")
     with open(reel, "rb") as video:
         requests.post(f"{base}/sendVideo", timeout=300, files={"video": video}, data={
             "chat_id": chat, "supports_streaming": "true",
@@ -235,17 +259,20 @@ def main():
     parser.add_argument("--story", help="Only consider stories whose title contains this text")
     parser.add_argument("--extra", action="store_true",
                         help="A second Reel today: its own Post / Skip buttons, and a different story from today's Reel")
+    parser.add_argument("--afternoon", action="store_true",
+                        help="The afternoon Reel: the most talked-about story right now, different from today's Reels")
     args = parser.parse_args()
 
     config = yaml.safe_load((ROOT / "config.yaml").read_text())
     today = f"{dt.datetime.now(dt.UTC):%Y-%m-%d}"
-    date = f"{today}x" if args.extra else today
+    date = today + ("p" if args.afternoon else "x" if args.extra else "")
     out_dir = ROOT / "out" / f"{date}-reel"
     if args.script:
         script = writer.enforce_rules(json.loads(Path(args.script).read_text()))
         found, distinct = find_photos(script, out_dir)
     else:
-        stories = todays_stories(config)
+        stories = trending.hot_stories(config, skip=todays_reel_stories(today, "p")) if args.afternoon \
+            else todays_stories(config)
         if args.story:
             stories = [s for s in stories if args.story.lower() in s["title"].lower()] or stories
         if args.extra:
@@ -257,7 +284,7 @@ def main():
         for attempt in range(4):
             if not stories:
                 raise SystemExit("No story had enough photos for a Reel today.")
-            script = write_script(stories, config["ai"]["model"])
+            script = write_script(stories, config["ai"]["model"], hot=args.afternoon)
             person = script.get("main_person", "")
             hook = script["segments"][0].get("voice", "")
             if not (well_known(person) and webphotos.names_person(hook, person)):
