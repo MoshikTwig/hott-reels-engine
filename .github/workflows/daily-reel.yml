@@ -16,6 +16,10 @@ on:
       script:
         description: Render this script file instead of writing one (optional)
         default: ""
+      extra:
+        description: An extra Reel next to today's (different story, its own Post / Skip buttons)
+        type: boolean
+        default: false
       send_existing:
         description: Don't make a new Reel, send the one already waiting on the reel-queue branch
         type: boolean
@@ -58,7 +62,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           STORY: ${{ inputs.story }}
           SCRIPT: ${{ inputs.script }}
-        run: python -m engine.reel --no-notify ${STORY:+--story "$STORY"} ${SCRIPT:+--script "$SCRIPT"}
+          EXTRA: ${{ inputs.extra && '--extra' || '' }}
+        run: python -m engine.reel --no-notify $EXTRA ${STORY:+--story "$STORY"} ${SCRIPT:+--script "$SCRIPT"}
 
       - name: Use the Reel already waiting
         if: ${{ inputs.send_existing }}
@@ -68,13 +73,32 @@ jobs:
 
       # The video goes up first, so the Post button always finds it.
       - name: Put it on the reel-queue branch
-        if: ${{ !inputs.send_existing }}
+        if: ${{ !inputs.send_existing && !inputs.extra }}
         run: |
           rm -rf "$RUNNER_TEMP/rq" && mkdir "$RUNNER_TEMP/rq" && cp -r out/*-reel "$RUNNER_TEMP/rq/"
           cd "$RUNNER_TEMP/rq" && find . -name 'frame_*' -delete
           git init -q -b reel-queue && git add .
           git -c user.name=reels-engine -c user.email=reels-engine@users.noreply.github.com commit -qm "Today's Reel"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" reel-queue
+
+      # An extra Reel joins today's Reel on the branch instead of replacing it. A listener that is still
+      # waiting for today's Reel only knows the old branch, so it is stopped; the new one below covers both.
+      - name: Add it next to today's Reel on the reel-queue branch
+        if: ${{ !inputs.send_existing && inputs.extra }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for run in $(gh run list --workflow reel-approval.yml --status in_progress --json databaseId -q '.[].databaseId'); do
+            gh run cancel "$run" || true
+          done
+          sleep 20
+          rm -rf "$RUNNER_TEMP/rq"
+          git clone -q --depth 1 -b reel-queue "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "$RUNNER_TEMP/rq" \
+            || (mkdir "$RUNNER_TEMP/rq" && cd "$RUNNER_TEMP/rq" && git init -q -b reel-queue)
+          cp -r out/*-reel "$RUNNER_TEMP/rq/"
+          cd "$RUNNER_TEMP/rq" && find . -name 'frame_*' -delete
+          git add . && git -c user.name=reels-engine -c user.email=reels-engine@users.noreply.github.com commit -qm "Extra Reel"
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:reel-queue
 
       - name: Send it to Telegram
         id: sent
@@ -100,15 +124,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Say on Telegram that no Reel came
-        if: ${{ failure() && inputs.notify && steps.make.outcome == 'failure' }}
+        if: ${{ failure() && inputs.notify && steps.make.outcome == 'failure' && !inputs.extra }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           python -c "from engine import notify; notify.send_text(\"Today's Reel couldn't be made this time. It will be tried again later this morning.\")"
 
+      - name: Say on Telegram that no extra Reel came
+        if: ${{ failure() && inputs.notify && steps.make.outcome == 'failure' && inputs.extra }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python -c "from engine import notify; notify.send_text(\"This week's extra Reel couldn't be made (no story with enough photos). Nothing to approve.\")"
+
       - name: Share a preview on the reel-previews branch
-        if: ${{ !cancelled() && !inputs.send_existing }}
+        if: ${{ !cancelled() && !inputs.send_existing && !inputs.extra }}
         run: |
           cd out
           git init -q -b reel-previews

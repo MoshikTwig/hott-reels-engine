@@ -136,6 +136,20 @@ def write_script(stories, model):
     return script
 
 
+def morning_story(date):
+    """The story of today's regular Reel (from the reel-queue branch), so an extra Reel can pick a different one."""
+    repo = os.environ.get("GITHUB_REPOSITORY", "MoshikTwig/hott-reels-engine")
+    url = f"https://raw.githubusercontent.com/{repo}/reel-queue/{date}-reel/status.json"
+    try:
+        response = requests.get(url, params={"t": int(dt.datetime.now(dt.UTC).timestamp())}, timeout=30)
+        if response.ok:
+            status = response.json()
+            return {"link": status.get("story_link", ""), "title": status.get("story_title", "")}
+    except (requests.RequestException, ValueError) as error:
+        print(f"Could not read today's Reel: {error}")
+    return None
+
+
 def send_for_approval(reel, script, date):
     token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     if not token or not chat:
@@ -144,10 +158,11 @@ def send_for_approval(reel, script, date):
     base = f"https://api.telegram.org/bot{token}"
     buttons = {"inline_keyboard": [[{"text": "✅ Post it", "callback_data": f"reel:post:{date}"},
                                     {"text": "❌ Skip", "callback_data": f"reel:skip:{date}"}]]}
+    label = "Extra Reel" if date.endswith("x") else "Today's Reel"
     with open(reel, "rb") as video:
         requests.post(f"{base}/sendVideo", timeout=300, files={"video": video}, data={
             "chat_id": chat, "supports_streaming": "true",
-            "caption": f"Today's Reel: {script.get('title', '')}\n\nTap Post it and it goes live on Facebook "
+            "caption": f"{label}: {script.get('title', '')}\n\nTap Post it and it goes live on Facebook "
                        "and Instagram within a few minutes. Skip and nothing is posted.",
             "reply_markup": json.dumps(buttons),
         }).raise_for_status()
@@ -218,10 +233,13 @@ def main():
     parser.add_argument("--no-notify", action="store_true")
     parser.add_argument("--script", help="Render this script JSON instead of writing one (it may include a story)")
     parser.add_argument("--story", help="Only consider stories whose title contains this text")
+    parser.add_argument("--extra", action="store_true",
+                        help="A second Reel today: its own Post / Skip buttons, and a different story from today's Reel")
     args = parser.parse_args()
 
     config = yaml.safe_load((ROOT / "config.yaml").read_text())
-    date = f"{dt.datetime.now(dt.UTC):%Y-%m-%d}"
+    today = f"{dt.datetime.now(dt.UTC):%Y-%m-%d}"
+    date = f"{today}x" if args.extra else today
     out_dir = ROOT / "out" / f"{date}-reel"
     if args.script:
         script = writer.enforce_rules(json.loads(Path(args.script).read_text()))
@@ -230,6 +248,12 @@ def main():
         stories = todays_stories(config)
         if args.story:
             stories = [s for s in stories if args.story.lower() in s["title"].lower()] or stories
+        if args.extra:
+            used = morning_story(today)
+            if used and (used["link"] or used["title"]):
+                print(f"Today's Reel was about: {used['title'] or used['link']}")
+                stories = [s for s in stories if s["link"] != used["link"]
+                           and not (used["title"] and feeds.same_story(s["title"], used["title"]))]
         for attempt in range(4):
             if not stories:
                 raise SystemExit("No story had enough photos for a Reel today.")
@@ -249,7 +273,10 @@ def main():
             raise SystemExit("No story had enough photos for a Reel today.")
     reel = run.build(script, config, out_dir, photos=Prefetched(found))
     (out_dir / "status.json").write_text(json.dumps({"date": date, "title": script.get("title", ""),
-                                                     "caption": script["caption"], "state": "waiting"}, indent=2))
+                                                     "caption": script["caption"], "state": "waiting",
+                                                     "story_title": (script.get("story") or {}).get("title", ""),
+                                                     "story_link": (script.get("story") or {}).get("link", "")},
+                                                    indent=2))
     print(f"Reel ready: {reel}")
     if not args.no_notify:
         send_for_approval(reel, script, date)
