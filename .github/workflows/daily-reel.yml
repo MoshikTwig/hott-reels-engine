@@ -3,6 +3,8 @@ name: Daily Reel
 # Makes "The Real Reason" Reel from today's top story and sends it to Telegram with Post / Skip buttons.
 # Nothing is posted until the Post button is tapped (see reel-approval.yml).
 # The morning news run starts it when it finishes (GitHub's own timer hardly ever fires here); Tick is the backup.
+# The afternoon Reel (afternoon=true) is started by Tick when Make's clock wakes it at 15:00 Israel time; it waits
+# until 15:50, picks the most talked-about story at that moment and arrives at about 16:00.
 on:
   workflow_dispatch:
     inputs:
@@ -18,6 +20,14 @@ on:
         default: ""
       extra:
         description: An extra Reel next to today's (different story, its own Post / Skip buttons)
+        type: boolean
+        default: false
+      afternoon:
+        description: The afternoon Reel (most talked-about story right now, different from today's Reels)
+        type: boolean
+        default: false
+      dry_run:
+        description: Only make it (no reel-queue branch, no Telegram), to check it
         type: boolean
         default: false
       send_existing:
@@ -39,14 +49,35 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
     steps:
+      # Tick may start the afternoon Reel more than once; only the first run makes it.
+      - name: Is today's afternoon Reel already made?
+        id: gate
+        if: ${{ inputs.afternoon }}
+        run: |
+          if git clone -q --depth 1 -b reel-queue "https://github.com/${{ github.repository }}" "$RUNNER_TEMP/gate" \
+             && [ -f "$RUNNER_TEMP/gate/$(date -u +%F)p-reel/status.json" ]; then
+            echo "Today's afternoon Reel is already made."; echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Wait until 15:50 Israel time, so the story is the hottest one at 16:00
+        if: ${{ inputs.afternoon && steps.gate.outputs.done != 'true' && !inputs.dry_run }}
+        run: |
+          target=$(TZ=Asia/Jerusalem date -d "today 15:50" +%s); now=$(date +%s)
+          if [ "$now" -lt "$target" ] && [ $((target - now)) -lt 7200 ]; then
+            echo "Waiting $(( (target - now) / 60 )) minutes"; sleep $((target - now))
+          fi
+
       - uses: actions/checkout@v5
+        if: ${{ steps.gate.outputs.done != 'true' }}
 
       - uses: actions/setup-python@v6
+        if: ${{ steps.gate.outputs.done != 'true' }}
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Install tools
+        if: ${{ steps.gate.outputs.done != 'true' }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           pip install -r requirements.txt
@@ -57,12 +88,12 @@ jobs:
 
       - name: Make the Reel
         id: make
-        if: ${{ !inputs.send_existing }}
+        if: ${{ !inputs.send_existing && steps.gate.outputs.done != 'true' }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           STORY: ${{ inputs.story }}
           SCRIPT: ${{ inputs.script }}
-          EXTRA: ${{ inputs.extra && '--extra' || '' }}
+          EXTRA: ${{ inputs.afternoon && '--afternoon' || inputs.extra && '--extra' || '' }}
         run: python -m engine.reel --no-notify $EXTRA ${STORY:+--story "$STORY"} ${SCRIPT:+--script "$SCRIPT"}
 
       - name: Use the Reel already waiting
@@ -73,7 +104,7 @@ jobs:
 
       # The video goes up first, so the Post button always finds it.
       - name: Put it on the reel-queue branch
-        if: ${{ !inputs.send_existing && !inputs.extra }}
+        if: ${{ !inputs.send_existing && !inputs.extra && !inputs.afternoon && !inputs.dry_run }}
         run: |
           rm -rf "$RUNNER_TEMP/rq" && mkdir "$RUNNER_TEMP/rq" && cp -r out/*-reel "$RUNNER_TEMP/rq/"
           cd "$RUNNER_TEMP/rq" && find . -name 'frame_*' -delete
@@ -81,10 +112,10 @@ jobs:
           git -c user.name=reels-engine -c user.email=reels-engine@users.noreply.github.com commit -qm "Today's Reel"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" reel-queue
 
-      # An extra Reel joins today's Reel on the branch instead of replacing it. A listener that is still
+      # An extra or afternoon Reel joins today's Reel on the branch instead of replacing it. A listener that is still
       # waiting for today's Reel only knows the old branch, so it is stopped; the new one below covers both.
       - name: Add it next to today's Reel on the reel-queue branch
-        if: ${{ !inputs.send_existing && inputs.extra }}
+        if: ${{ !inputs.send_existing && (inputs.extra || inputs.afternoon) && !inputs.dry_run && steps.make.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -97,12 +128,12 @@ jobs:
             || (mkdir "$RUNNER_TEMP/rq" && cd "$RUNNER_TEMP/rq" && git init -q -b reel-queue)
           cp -r out/*-reel "$RUNNER_TEMP/rq/"
           cd "$RUNNER_TEMP/rq" && find . -name 'frame_*' -delete
-          git add . && git -c user.name=reels-engine -c user.email=reels-engine@users.noreply.github.com commit -qm "Extra Reel"
+          git add . && git -c user.name=reels-engine -c user.email=reels-engine@users.noreply.github.com commit -qm "${{ inputs.afternoon && 'Afternoon Reel' || 'Extra Reel' }}"
           git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:reel-queue
 
       - name: Send it to Telegram
         id: sent
-        if: ${{ inputs.notify }}
+        if: ${{ inputs.notify && !inputs.dry_run && steps.gate.outputs.done != 'true' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -124,7 +155,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Say on Telegram that no Reel came
-        if: ${{ failure() && inputs.notify && steps.make.outcome == 'failure' && !inputs.extra }}
+        if: ${{ failure() && inputs.notify && !inputs.dry_run && steps.make.outcome == 'failure' && !inputs.extra && !inputs.afternoon }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -132,15 +163,30 @@ jobs:
           python -c "from engine import notify; notify.send_text(\"Today's Reel couldn't be made this time. It will be tried again later this morning.\")"
 
       - name: Say on Telegram that no extra Reel came
-        if: ${{ failure() && inputs.notify && steps.make.outcome == 'failure' && inputs.extra }}
+        if: ${{ failure() && inputs.notify && !inputs.dry_run && steps.make.outcome == 'failure' && inputs.extra && !inputs.afternoon }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           python -c "from engine import notify; notify.send_text(\"This week's extra Reel couldn't be made (no story with enough photos). Nothing to approve.\")"
 
+      - name: Say on Telegram that no afternoon Reel came
+        if: ${{ failure() && inputs.notify && !inputs.dry_run && steps.make.outcome == 'failure' && inputs.afternoon }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python -c "from engine import notify; notify.send_text(\"Today's afternoon Reel couldn't be made (no hot story with enough photos). Nothing to approve.\")"
+
+      - name: Keep the video of a test run
+        if: ${{ inputs.dry_run && steps.make.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel
+          path: out/*-reel/reel.mp4
+
       - name: Share a preview on the reel-previews branch
-        if: ${{ !cancelled() && !inputs.send_existing && !inputs.extra }}
+        if: ${{ !cancelled() && !inputs.send_existing && !inputs.extra && !inputs.afternoon && !inputs.dry_run }}
         run: |
           cd out
           git init -q -b reel-previews
