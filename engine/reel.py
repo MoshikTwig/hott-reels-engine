@@ -156,7 +156,7 @@ def morning_story(date, suffix=""):
             headline = (status.get("caption") or "").split("\n")[0]
             return {"link": status.get("story_link", ""),
                     "title": status.get("story_title") or headline or status.get("title", ""),
-                    "reel_title": status.get("title", "")}
+                    "reel_title": status.get("title", ""), "person": status.get("main_person", "")}
     except (requests.RequestException, ValueError) as error:
         print(f"Could not read today's Reel: {error}")
     return None
@@ -170,7 +170,8 @@ def todays_reel_stories(date, but=None):
             story = morning_story(date, suffix)
             if story:
                 print(f"Already a Reel today about: {story['title'] or story['link']}")
-                used += [story["link"], story["title"], story["reel_title"].replace("The Real Reason", "")]
+                used += [story["link"], story["title"], story["reel_title"].replace("The Real Reason", ""),
+                         story["person"]]
     return [u for u in used if u]
 
 
@@ -271,8 +272,8 @@ def main():
         script = writer.enforce_rules(json.loads(Path(args.script).read_text()))
         found, distinct = find_photos(script, out_dir)
     else:
-        stories = trending.hot_stories(config, skip=todays_reel_stories(today, "p")) if args.afternoon \
-            else todays_stories(config)
+        used_today = todays_reel_stories(today, "p") if args.afternoon else []
+        stories = trending.hot_stories(config, skip=used_today) if args.afternoon else todays_stories(config)
         if args.story:
             stories = [s for s in stories if args.story.lower() in s["title"].lower()] or stories
         if args.extra:
@@ -291,6 +292,10 @@ def main():
                 print(f"{script['story']['title']}: {person!r} isn't a well-known wrestler, trying another story")
                 stories = [s for s in stories if s["link"] != script["story"]["link"]]
                 continue
+            if any(webphotos.names_person(used, person) for used in used_today):
+                print(f"{script['story']['title']}: today already had a Reel about {person}, trying another story")
+                stories = [s for s in stories if s["link"] != script["story"]["link"]]
+                continue
             found, distinct = find_photos(script, out_dir)
             print(f"{script['story']['title']}: {distinct} distinct photos")
             if distinct >= MIN_PHOTOS:
@@ -301,6 +306,7 @@ def main():
     reel = run.build(script, config, out_dir, photos=Prefetched(found))
     (out_dir / "status.json").write_text(json.dumps({"date": date, "title": script.get("title", ""),
                                                      "caption": script["caption"], "state": "waiting",
+                                                     "main_person": script.get("main_person", ""),
                                                      "story_title": (script.get("story") or {}).get("title", ""),
                                                      "story_link": (script.get("story") or {}).get("link", "")},
                                                     indent=2))
