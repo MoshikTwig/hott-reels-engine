@@ -9,7 +9,7 @@ on:
         default: "Will Ospreay | AEW, MJF | AEW, Nick Dinsmore | WWE"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test:
@@ -28,8 +28,6 @@ jobs:
           IFS=',' read -ra list <<< "$NAMES"
           args=(); for n in "${list[@]}"; do args+=("$(echo "$n" | xargs)"); done
           python -m tmpdiag.diag
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: diag
-          path: poster.jpg
+      - run: |
+          cd diag/out && git init -q -b diag-photos && git add . && git -c user.name=d -c user.email=d@d commit -qm d
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" diag-photos
