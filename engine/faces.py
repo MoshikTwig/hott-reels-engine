@@ -7,6 +7,7 @@ Uses OpenCV's free YuNet (find faces) and SFace (compare faces) models, download
 
 import os
 import re
+import time
 from pathlib import Path
 
 import requests
@@ -79,13 +80,24 @@ COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 def commons_files(name, limit=20):
     """Freely licensed photos on Wikimedia Commons whose file name or description names the person,
     as (image url, title). Commons answers reliably, unlike the image search engines."""
-    try:
-        page = requests.get(COMMONS_API, headers=WIKI_HEADERS, timeout=20, params={
-            "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6,
-            "gsrsearch": f'"{name}" filetype:bitmap', "gsrlimit": limit, "prop": "imageinfo",
-            "iiprop": "url|size", "iiurlwidth": 1280})
-        pages = (page.json().get("query") or {}).get("pages") or {}
-    except (requests.RequestException, ValueError):
+    pages = None
+    for wait in (0, 4, 10):  # Wikimedia sometimes answers "too many requests" right after photo downloads
+        time.sleep(wait)
+        try:
+            page = requests.get(COMMONS_API, headers=WIKI_HEADERS, timeout=20, params={
+                "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6,
+                "gsrsearch": f'"{name}" filetype:bitmap', "gsrlimit": limit, "prop": "imageinfo",
+                "iiprop": "url|size", "iiurlwidth": 1280})
+            data = page.json()
+        except (requests.RequestException, ValueError) as error:
+            print(f"  Commons search for {name!r} failed: {str(error)[:80]}")
+            continue
+        if "error" in data:
+            print(f"  Commons search for {name!r} failed: {str(data['error'])[:80]}")
+            continue
+        pages = (data.get("query") or {}).get("pages") or {}
+        break
+    if pages is None:
         return []
     found = []
     for info in sorted(pages.values(), key=lambda p: p.get("index", 0)):
