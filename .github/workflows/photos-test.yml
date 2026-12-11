@@ -27,4 +27,9 @@ jobs:
         run: |
           IFS=',' read -ra list <<< "$NAMES"
           args=(); for n in "${list[@]}"; do args+=("$(echo "$n" | xargs)"); done
-          python -m engine.webphotos "${args[@]}"
+          python -m tmpdiag.diag
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diag
+          path: poster.jpg
