@@ -28,6 +28,7 @@ jobs:
           IFS=',' read -ra list <<< "$NAMES"
           args=(); for n in "${list[@]}"; do args+=("$(echo "$n" | xargs)"); done
           python -m tmpdiag.diag
-      - run: |
+      - if: false
+        run: |
           cd diag/out && git init -q -b diag-photos && git add . && git -c user.name=d -c user.email=d@d commit -qm d
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" diag-photos
