@@ -90,8 +90,7 @@ def commons_files(name, limit=20):
                 "iiprop": "url|size", "iiurlwidth": 1280})
             data = page.json()
         except (requests.RequestException, ValueError) as error:
-            print(f"  Commons search for {name!r} failed ({page.status_code if 'page' in dir() else '?'}): "
-                  f"{str(error)[:80]}")
+            print(f"  Commons search for {name!r} failed: {str(error)[:80]}")
             continue
         if "error" in data:
             print(f"  Commons search for {name!r} failed: {str(data['error'])[:80]}")
@@ -105,7 +104,8 @@ def commons_files(name, limit=20):
     found = []
     for info in sorted(pages.values(), key=lambda p: p.get("index", 0)):
         image = (info.get("imageinfo") or [{}])[0]
-        url = image.get("thumburl") or image.get("url")
+        # Wikimedia adds "?utm_content=thumbnail" and the like, which the photo checks would read as a thumbnail.
+        url = (image.get("thumburl") or image.get("url") or "").split("?")[0]
         if url and min(image.get("width", 0), image.get("height", 0)) >= 500:
             found.append((url, f"{info.get('title', '')} https://commons.wikimedia.org"))
     return found

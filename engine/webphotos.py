@@ -261,8 +261,6 @@ class WebPhotoPicker:
                 # name (on 2026-12-11 Bing read "CM Punk" as centimetres and found no photo of him at all).
                 files = faces.commons_files(name)
                 self.commons[name] = [(u, t) for u, t in files if names_person(t.replace("_", " "), name) and _usable(u, t)]
-                if files and not self.commons[name]:
-                    print(f"  Commons files for {name!r} didn't pass the checks: {[t[:50] for _, t in files[:3]]} {files[0][0][:90]}")
                 self.commons[name].sort(key=lambda hit: bool(re.search(
                     r"\bvs\.?\b|\bversus\b| & | and |\bwith\b", hit[1].replace("_", " "), re.I)))
                 print(f"Commons for {name!r}: {len(self.commons[name])} photos")
