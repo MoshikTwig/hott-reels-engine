@@ -90,12 +90,15 @@ def commons_files(name, limit=20):
                 "iiprop": "url|size", "iiurlwidth": 1280})
             data = page.json()
         except (requests.RequestException, ValueError) as error:
-            print(f"  Commons search for {name!r} failed: {str(error)[:80]}")
+            print(f"  Commons search for {name!r} failed ({page.status_code if 'page' in dir() else '?'}): "
+                  f"{str(error)[:80]}")
             continue
         if "error" in data:
             print(f"  Commons search for {name!r} failed: {str(data['error'])[:80]}")
             continue
         pages = (data.get("query") or {}).get("pages") or {}
+        if not pages:
+            print(f"  Commons search for {name!r}: no files ({str(data)[:120]})")
         break
     if pages is None:
         return []
