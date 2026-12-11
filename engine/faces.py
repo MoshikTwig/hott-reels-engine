@@ -6,6 +6,8 @@ Uses OpenCV's free YuNet (find faces) and SFace (compare faces) models, download
 """
 
 import os
+import re
+import time
 from pathlib import Path
 
 import requests
@@ -72,8 +74,56 @@ def _read(data):
     return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
 
 
+COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+
+
+def commons_files(name, limit=20):
+    """Freely licensed photos on Wikimedia Commons whose file name or description names the person,
+    as (image url, title). Commons answers reliably, unlike the image search engines."""
+    pages = None
+    for wait in (0, 4, 10):  # Wikimedia sometimes answers "too many requests" right after photo downloads
+        time.sleep(wait)
+        try:
+            page = requests.get(COMMONS_API, headers=WIKI_HEADERS, timeout=20, params={
+                "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6,
+                "gsrsearch": f'"{name}" filetype:bitmap', "gsrlimit": limit, "prop": "imageinfo",
+                "iiprop": "url|size", "iiurlwidth": 1280})
+            data = page.json()
+        except (requests.RequestException, ValueError) as error:
+            print(f"  Commons search for {name!r} failed: {str(error)[:80]}")
+            continue
+        if "error" in data:
+            print(f"  Commons search for {name!r} failed: {str(data['error'])[:80]}")
+            continue
+        pages = (data.get("query") or {}).get("pages") or {}
+        if not pages:
+            print(f"  Commons search for {name!r}: no files ({str(data)[:120]})")
+        break
+    if pages is None:
+        return []
+    found = []
+    for info in sorted(pages.values(), key=lambda p: p.get("index", 0)):
+        image = (info.get("imageinfo") or [{}])[0]
+        # Wikimedia adds "?utm_content=thumbnail" and the like, which the photo checks would read as a thumbnail.
+        url = (image.get("thumburl") or image.get("url") or "").split("?")[0]
+        if url and min(image.get("width", 0), image.get("height", 0)) >= 500:
+            found.append((url, f"{info.get('title', '')} https://commons.wikimedia.org"))
+    return found
+
+
+def _one_face(source, strict):
+    """The biggest face's feature in the photo, or None. `strict` (a Commons photo, not the Wikipedia one)
+    asks for one clear face, so a group photo never becomes someone's reference."""
+    image = _read(requests.get(source, headers=WIKI_HEADERS, timeout=30).content)
+    faces = _features(image) if image is not None else []
+    if faces and (not strict or len(faces) == 1 or faces[1][0] < 0.25 * faces[0][0]):
+        return faces[0][1]
+    return None
+
+
 def reference(name):
-    """The person's face from their Wikipedia photo, or None."""
+    """The person's face from their Wikipedia photo, or None. When no face can be read from that photo
+    (sunglasses, a far-away shot), a Commons photo named after them that shows one clear face is used."""
     if name in _references:
         return _references[name]
     _references[name] = None
@@ -86,15 +136,20 @@ def reference(name):
             info = page.json() if page.ok else {}
             if info.get("type") != "standard" or "wrestl" not in (info.get("description", "") + info.get("extract", "")).lower():
                 continue
-            source = (info.get("originalimage") or info.get("thumbnail") or {}).get("source")
-            if not source:
-                continue
-            image = _read(requests.get(source, headers=WIKI_HEADERS, timeout=30).content)
-            faces = _features(image) if image is not None else []
-            if faces:
-                _references[name] = faces[0][1]
-                print(f"Reference face for {name}: {source[:90]}")
-                return _references[name]
+            wiki = [(info.get(key) or {}).get("source") for key in ("originalimage", "thumbnail")]
+            sources = list(wiki)
+            from engine.webphotos import names_person  # here, because webphotos imports this module
+            sources += [url for url, file in commons_files(name, 10) if names_person(file.replace("_", " "), name)
+                        and not re.search(r"\bvs\.?\b| and | & |\bwith\b", file.replace("_", " "), re.I)][:5]
+            for source in dict.fromkeys(s for s in sources if s):
+                try:
+                    face = _one_face(source, strict=source not in wiki)
+                except (requests.RequestException, cv2.error):
+                    continue
+                if face is not None:
+                    _references[name] = face
+                    print(f"Reference face for {name}: {source[:90]}")
+                    return face
         except (requests.RequestException, ValueError, cv2.error):
             continue
     print(f"No reference face for {name}.")
@@ -120,6 +175,26 @@ def same_shot(a, b):
     if a is None or b is None or not available():
         return False
     return _models[1].match(a, b, cv2.FaceRecognizerSF_FR_COSINE) >= SAME_SHOT
+
+
+CROWD_FACES = 4  # this many faces, all of them small: a poster, a show graphic or a crowd, not a photo of someone
+SMALL_FACE = 0.02  # the biggest face covers less than this share of the picture
+
+
+def crowded(path):
+    """True when the picture has many faces and none of them is big: event posters and collages look like this
+    (the Worlds Collide graphic of 2026-12-11 had 7 faces, the biggest one under 1% of the picture)."""
+    if not available():
+        return False
+    image = cv2.imread(str(path))
+    if image is None:
+        return False
+    faces = _features(image)
+    if len(faces) < CROWD_FACES:
+        return False
+    height, width = image.shape[:2]
+    scale = min(1.0, 1280 / max(height, width))
+    return faces[0][0] / (width * height * scale * scale) < SMALL_FACE
 
 
 def shows(path, name):

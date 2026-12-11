@@ -137,7 +137,8 @@ NEWS_HOSTS = ("wwe.com", "wrestlingnews.co", "wrestlingheadlines.com", "cageside
               "tjrwrestling.net", "wrestlezone.com", "prowrestlingsheet", "pwinsider.com", "wikimedia.org",
               "wikipedia.org", "bodyslam.net", "allelitewrestling.com", "tmz.com", "talksport.com", "vox-cdn.com",
               "sportsnaut.com", "yardbarker.com", "fansided.com", "clutchpoints.com", "wrestlingworld.co")
-SKIP_TEXT = ("ticket", "flyer", "meet and greet", "meet & greet", "autograph signing", "appearance", "fanart",
+SKIP_TEXT = ("ticket", "flyer", "graphic", "artwork", "key art", "promo art", "disney+", "disney plus",
+             "disney-plus", "streaming", "how to watch", "start time", "premiere", "match card", "lineup", "meet and greet", "meet & greet", "autograph signing", "appearance", "fanart",
              "fan art", "concept", "fantasy", "custom", "mock", "ai art")
 
 
@@ -235,6 +236,7 @@ class WebPhotoPicker:
         self.best = {}
         self.article = None
         self.news = {}
+        self.commons = {}
         self.by_person = {}  # name -> that person's photos, so a reuse never shows someone else
 
     def _article_candidates(self, name):
@@ -254,6 +256,14 @@ class WebPhotoPicker:
                 self.news[name] = ([(u, t) for u, t in news_sites(name) if names_person(t, name) and _usable(u, t)]
                                    if faces.reference(name) is not None else [])
             found += self.news[name]
+            if name not in self.commons:
+                # Free photos named after the person: always there, even when the image searches misread the
+                # name (on 2026-12-11 Bing read "CM Punk" as centimetres and found no photo of him at all).
+                files = faces.commons_files(name)
+                self.commons[name] = [(u, t) for u, t in files if names_person(t.replace("_", " "), name) and _usable(u, t)]
+                self.commons[name].sort(key=lambda hit: bool(re.search(
+                    r"\bvs\.?\b|\bversus\b| & | and |\bwith\b", hit[1].replace("_", " "), re.I)))
+                print(f"Commons for {name!r}: {len(self.commons[name])} photos")
             for q in dict.fromkeys([f"{name} {query}".strip(), f"{name} wrestler", name]):
                 hits = bing(q)
                 if not any(names_person(t, name) for _, t in hits):
@@ -270,6 +280,7 @@ class WebPhotoPicker:
                 found += hits
                 if len(found) >= 30:
                     break
+            found += self.commons[name]
             self.cache[key] = found
         return self.cache[key]
 
@@ -342,6 +353,9 @@ class WebPhotoPicker:
             except OSError:
                 continue
             if render.cv2 is not None and not render.has_face(path):
+                continue
+            if faces.crowded(path):
+                print(f"  A poster or crowd, not a photo of {name}: {url[:90]}")
                 continue
             if faces.shows(path, name) is False:
                 print(f"  Not {name}: {url[:90]}")
