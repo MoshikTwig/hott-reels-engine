@@ -1,0 +1,75 @@
+{
+  "story_index": 0,
+  "main_person": "Seth Rollins",
+  "title": "The Real Reason Seth Rollins and CM Punk Joined Forces",
+  "segments": [
+    {
+      "voice": "This is the real reason why Seth Rollins and CM Punk are suddenly joining forces in WWE.",
+      "screen": "THE REAL REASON ROLLINS CHOSE PUNK",
+      "pointer": true,
+      "image": "Seth Rollins | ring promo",
+      "shots": [
+        "CM Punk | entrance ramp",
+        "Seth Rollins | serious face"
+      ],
+      "stamp": null,
+      "style": null
+    },
+    {
+      "voice": "During SmackDown in Perth, Australia, Punk was revealed as Rollins' mystery tag partner for WrestlePalooza 2026.",
+      "style": "report",
+      "headline": "CM Punk Revealed As Rollins' Tag Partner",
+      "highlight": "CM Punk",
+      "tag": "CONFIRMED",
+      "image": "CM Punk | ring entrance",
+      "shots": [
+        "Seth Rollins | smiling promo"
+      ],
+      "pointer": false,
+      "stamp": null,
+      "screen": ""
+    },
+    {
+      "voice": "Rollins kicked off the December 11 episode with an in-ring promo before getting interrupted.",
+      "stamp": null,
+      "image": "Seth Rollins | microphone talk",
+      "shots": [
+        "Seth Rollins | looking out"
+      ],
+      "pointer": false,
+      "screen": "",
+      "style": null
+    },
+    {
+      "voice": "The faction known as The 946 confronted Rollins, leading to Punk stepping up as his partner.",
+      "stamp": null,
+      "image": "Seth Rollins | focused ring",
+      "shots": [
+        "CM Punk | intense expression"
+      ],
+      "pointer": false,
+      "screen": "",
+      "style": null
+    },
+    {
+      "voice": "Can Rollins and Punk coexist at WrestlePalooza? Comment one or two.",
+      "screen": "CAN ROLLINS AND PUNK COEXIST?",
+      "vote": [
+        "They Coexist",
+        "They Implode"
+      ],
+      "pointer": false,
+      "stamp": null,
+      "style": null
+    }
+  ],
+  "caption": "SETH ROLLINS AND CM PUNK JOIN FORCES FOR WRESTLEPALOOZA\n\nDuring SmackDown in Perth, Australia, CM Punk was revealed as Seth Rollins' mystery partner after Rollins was confronted by The 946.\n\nComment 1 if you think they coexist, or 2 if they implode.\n\n#HeadOfTheTableTalk #SethRollins #CMPunk #SmackDown #WrestlePalooza",
+  "story": {
+    "title": "Shocking Reveal Of Seth Rollins\u2019 Mystery Partner For WrestlePalooza During WWE SmackDown In Australia",
+    "summary": "Seth Rollins and CM Punk are joining forces. During the opening segment of the December 11 episode of WWE SmackDown from Perth, Australia, Punk was revealed as Rollins\u2019 mystery tag team partner for WWE WrestlePalooza 2026. Rollins kicked off the show with an in-ring promo before being interrupted by The 946. As the faction confronted [\u2026] The post Shocking Reveal Of Seth Rollins\u2019 Mystery Partner For WrestlePalooza During WWE SmackDown In Australia appeared first on Wrestling Headlines .",
+    "link": "https://wrestlingheadlines.com/shocking-reveal-of-seth-rollins-mystery-partner-for-wrestlepalooza-during-wwe-smackdown-in-australia/",
+    "source": "Wrestling Headlines",
+    "published": 1797045605,
+    "image": ""
+  }
+}
