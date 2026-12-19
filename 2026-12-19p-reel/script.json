@@ -1,0 +1,79 @@
+{
+  "story_index": 0,
+  "main_person": "Damian Priest",
+  "title": "Damian Priest Beats Trick Williams For US Title",
+  "segments": [
+    {
+      "voice": "Here's the real reason: why did Damian Priest walk out of SmackDown as the new United States Champion?",
+      "screen": "THE REAL REASON PRIEST WON THE TITLE?",
+      "pointer": true,
+      "image": "Damian Priest | holding United States Championship",
+      "shots": [
+        "Damian Priest | celebrating victory",
+        "Trick Williams | looking stunned"
+      ],
+      "stamp": null,
+      "style": null
+    },
+    {
+      "voice": "On SmackDown in Hartford, Connecticut, Damian Priest defeated Trick Williams to win the United States Championship.",
+      "style": "report",
+      "headline": "Damian Priest Wins United States Title On SmackDown",
+      "highlight": "Damian Priest",
+      "tag": "CONFIRMED",
+      "image": "Damian Priest | entrance on SmackDown",
+      "shots": [
+        "Damian Priest | posing in ring",
+        "Trick Williams | entering ring"
+      ],
+      "pointer": false,
+      "stamp": null,
+      "screen": ""
+    },
+    {
+      "voice": "Trick Williams put his United States Championship on the line, but Priest took control in Hartford.",
+      "stamp": null,
+      "image": "Trick Williams | defending United States Championship",
+      "shots": [
+        "Damian Priest | in ring action",
+        "Trick Williams | during match"
+      ],
+      "pointer": false,
+      "screen": "",
+      "style": null
+    },
+    {
+      "voice": "Priest secured the victory, officially taking the United States Championship from Trick Williams on SmackDown.",
+      "stamp": null,
+      "image": "Damian Priest | raising United States Championship",
+      "shots": [
+        "Damian Priest | smiling with title belt",
+        "Trick Williams | walking backstage"
+      ],
+      "pointer": false,
+      "screen": "",
+      "style": null
+    },
+    {
+      "voice": "Was Damian Priest the right choice to win? Comment one or two.",
+      "screen": "RIGHT CHOICE TO WIN?",
+      "vote": [
+        "Right choice",
+        "Wrong choice"
+      ],
+      "pointer": false,
+      "stamp": null,
+      "style": null
+    }
+  ],
+  "caption": "DAMIAN PRIEST WINS THE UNITED STATES CHAMPIONSHIP ON SMACKDOWN! Damian Priest defeated Trick Williams in Hartford, Connecticut, to capture the United States Championship. Comment 1 if Priest deserved the victory, or 2 if Trick Williams should still be champion. #HeadOfTheTableTalk #SmackDown #DamianPriest #TrickWilliams #WWE",
+  "story": {
+    "title": "WWE SmackDown Results (December 18, 2026): Damian Priest Beats Trick Williams To Win The United States Championship",
+    "summary": "Damian Priest beat Trick Williams for the United States Championship, Charlotte Flair and Tatum Paxley kept the tag team titles and Baron Corbin attacked Cody Rhodes on SmackDown in Hartford, Connecticut. The post WWE SmackDown Results (December 18, 2026): Damian Priest Beats Trick Williams To Win The United States Championship appeared first on Wrestling News .",
+    "link": "https://wrestlingnews.co/wwe-news/wwe-smackdown-results-december-18-2026-hartford/",
+    "source": "Wrestling News",
+    "published": 1797640694,
+    "image": "https://wrestlingnews.co/wp-content/uploads/2026/10/wwe-smackdown-logo-2026.jpg",
+    "heat": 54.0
+  }
+}
