@@ -67,6 +67,9 @@
       "image": "https://s.w.org/images/core/emoji/17.0.2/72x72/1f605.png"
     },
     "kicker": "Where do you stand?",
-    "image": "/home/runner/work/hott-reels-engine/hott-reels-engine/out/2026-12-19-news/post-4.jpg"
+    "image": "/home/runner/work/hott-reels-engine/hott-reels-engine/out/2026-12-19-news/post-4.jpg",
+    "sent_to_make": true,
+    "published": "2026-12-19T17:00+00:00",
+    "errors": []
   }
 ]
