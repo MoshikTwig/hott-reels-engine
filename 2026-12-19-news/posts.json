@@ -30,7 +30,10 @@
       "published": 1797649989,
       "image": "https://s.w.org/images/core/emoji/17.0.2/72x72/1f92f.png"
     },
-    "image": "/home/runner/work/hott-reels-engine/hott-reels-engine/out/2026-12-19-news/post-2.jpg"
+    "image": "/home/runner/work/hott-reels-engine/hott-reels-engine/out/2026-12-19-news/post-2.jpg",
+    "sent_to_make": true,
+    "published": "2026-12-19T09:01+00:00",
+    "errors": []
   },
   {
     "caption": "\ud83d\udcfa WWE SMACKDOWN RETURNING TO THREE HOURS \ud83d\udcfa\n\nWWE SmackDown is officially listed for three hours on USA Network starting on January 1.\nThe move follows the same two-hour and three-hour split used over the last two years.\n\nDo you prefer SmackDown at two hours or three hours?\n\n#HeadOfTheTableTalk #SmackDown #WWESmackDown #WWE #USANetwork",
