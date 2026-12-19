@@ -1,0 +1,75 @@
+{
+  "story_index": 3,
+  "main_person": "Johnny Gargano",
+  "title": "The Real Reason Johnny Gargano Couldn't Challenge Sami Zayn",
+  "segments": [
+    {
+      "voice": "Here's the real reason Johnny Gargano was unable to challenge Sami Zayn for the Undisputed WWE Championship.",
+      "screen": "THE REAL REASON GARGANO DECLINED TITLE",
+      "pointer": true,
+      "image": "Johnny Gargano | looking disappointed",
+      "shots": [
+        "Johnny Gargano | backstage interview",
+        "Sami Zayn | holding WWE title"
+      ],
+      "stamp": null,
+      "style": null
+    },
+    {
+      "voice": "During SmackDown, reigning Undisputed WWE Champion Sami Zayn offered Gargano an unexpected title opportunity.",
+      "stamp": null,
+      "image": "Sami Zayn | talking on microphone",
+      "shots": [
+        "Johnny Gargano | listening in ring"
+      ],
+      "pointer": false,
+      "screen": "",
+      "style": null
+    },
+    {
+      "voice": "Gargano revealed that he is not medically cleared to compete due to torn ligaments in his hand.",
+      "style": "report",
+      "headline": "Johnny Gargano Sidelined With Torn Ligaments",
+      "highlight": "Johnny Gargano",
+      "tag": "CONFIRMED",
+      "image": "Johnny Gargano | holding injured hand",
+      "shots": [
+        "Johnny Gargano | emotional close up"
+      ],
+      "pointer": false,
+      "stamp": null,
+      "screen": ""
+    },
+    {
+      "voice": "Even with the hand injury, Gargano was still willing to fight the champion.",
+      "stamp": null,
+      "image": "Johnny Gargano | determined expression",
+      "shots": [
+        "Johnny Gargano | standing in ring"
+      ],
+      "pointer": false,
+      "screen": "",
+      "style": null
+    },
+    {
+      "voice": "Does Gargano deserve another title shot when cleared? Comment one or two.",
+      "screen": "DESERVES ANOTHER TITLE SHOT?",
+      "vote": [
+        "Yes",
+        "No"
+      ],
+      "pointer": false,
+      "stamp": null,
+      "style": null
+    }
+  ],
+  "caption": "JOHNNY GARGANO INJURED BEFORE SMACKDOWN TITLE MATCH\n\nJohnny Gargano revealed on SmackDown that torn hand ligaments prevented him from accepting Sami Zayn's offer for an Undisputed WWE Championship match. Despite the injury, Gargano remained willing to compete.\n\nComment 1 for Yes, or 2 for No.\n\n#HeadOfTheTableTalk #JohnnyGargano #SamiZayn #SmackDown #WWE",
+  "story": {
+    "title": "Injury Updates On Sami Zayn & Johnny Gargano Coming Out Of WWE SmackDown",
+    "summary": "Two WWE Superstars are apparently dealing with injuries, including the reigning Undisputed WWE Champion. During the December 18 episode of WWE SmackDown, Sami Zayn offered Johnny Gargano a shot at the Undisputed WWE Championship. Gargano revealed that he was not medically cleared to compete due to torn ligaments in his hand. Although Gargano was willing [\u2026] The post Injury Updates On Sami Zayn & Johnny Gargano Coming Out Of WWE SmackDown appeared first on Wrestling Headlines .",
+    "link": "https://wrestlingheadlines.com/injury-updates-on-sami-zayn-johnny-gargano-coming-out-of-wwe-smackdown/",
+    "source": "Wrestling Headlines",
+    "published": 1797648265,
+    "image": "https://s.w.org/images/core/emoji/17.0.2/72x72/1f605.png"
+  }
+}
