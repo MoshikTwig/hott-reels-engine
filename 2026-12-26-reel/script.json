@@ -1,0 +1,66 @@
+{
+  "story_index": 2,
+  "main_person": "Mustafa Ali",
+  "title": "The Real Reason Behind Mustafa Ali Joining AEW",
+  "segments": [
+    {
+      "voice": "Here's the real reason Mustafa Ali joined AEW after leaving TNA.",
+      "screen": "THE REAL REASON MUSTAFA ALI JOINED AEW",
+      "pointer": true,
+      "image": "Mustafa Ali | debut on dynamite",
+      "shots": [
+        "Mustafa Ali | smiling in ring",
+        "Mustafa Ali | posing"
+      ],
+      "stamp": null,
+      "style": null
+    },
+    {
+      "voice": "Dave Meltzer reported that Mustafa Ali made his surprise AEW debut as the mystery partner of FTR.",
+      "style": "report",
+      "headline": "Mustafa Ali Debuts As Mystery Partner",
+      "highlight": "Mustafa Ali",
+      "tag": "REPORT",
+      "image": "Mustafa Ali | standing with FTR",
+      "shots": [
+        "Mustafa Ali | in tag team gear",
+        "Mustafa Ali | looking focused"
+      ],
+      "pointer": false,
+      "stamp": null,
+      "screen": ""
+    },
+    {
+      "voice": "His contract with TNA Wrestling simply expired following their television tapings in El Paso.",
+      "stamp": "REPORTEDLY",
+      "image": "Mustafa Ali | TNA match",
+      "shots": [
+        "Mustafa Ali | high flying move",
+        "Mustafa Ali | holding mic"
+      ],
+      "pointer": false,
+      "screen": "",
+      "style": null
+    },
+    {
+      "voice": "Are you excited for his new run in AEW?",
+      "screen": "EXCITED FOR HIS AEW RUN?",
+      "vote": [
+        "Yes",
+        "No"
+      ],
+      "pointer": false,
+      "stamp": null,
+      "style": null
+    }
+  ],
+  "caption": "THE REAL REASON MUSTAFA ALI JOINED AEW. His TNA contract expired in El Paso, leading to his surprise debut on Dynamite. Comment 1 or 2 to share your thoughts. #HeadOfTheTableTalk #MustafaAli #AEW #TNADebut #ProWrestling",
+  "story": {
+    "title": "Backstage TNA News: Big Update On Mustafa Ali Departure, More",
+    "summary": "Some additional backstage details have surfaced regarding Mustafa Ali\u2019s departure from TNA Wrestling. Ali, who made his surprise AEW debut as the mystery tag team partner of FTR on Wednesday\u2019s AEW Dynamite: Holiday Bash special, saw his contract with TNA Wrestling expire following the company\u2019s recent television tapings in El Paso, Texas. While Ali said [\u2026] The post Backstage TNA News: Big Update On Mustafa Ali Departure, More appeared first on Wrestling Headlines .",
+    "link": "https://wrestlingheadlines.com/backstage-tna-news-big-update-on-mustafa-ali-departure-more/",
+    "source": "Wrestling Headlines",
+    "published": 1798217360,
+    "image": ""
+  }
+}
