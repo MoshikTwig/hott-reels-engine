@@ -1,0 +1,76 @@
+{
+  "story_index": 3,
+  "main_person": "Bayley",
+  "title": "The Real Reason Behind Bayley's Big Choice",
+  "segments": [
+    {
+      "voice": "Here's the real reason behind Bayley's big choice about her future.",
+      "screen": "THE REAL REASON BAYLEY'S BIG CHOICE",
+      "pointer": true,
+      "image": "Bayley | smiling in ring",
+      "shots": [
+        "Bayley | posing with title",
+        "Bayley | entrance gear"
+      ],
+      "stamp": null,
+      "style": null
+    },
+    {
+      "voice": "Bayley's contract is coming up soon, and outside interest is growing.",
+      "style": "report",
+      "headline": "Bayley's WWE contract status draws major backstage interest",
+      "highlight": "Bayley's contract",
+      "tag": "REPORT",
+      "image": "Bayley | looking focused",
+      "shots": [
+        "Bayley | in ring action"
+      ],
+      "pointer": false,
+      "stamp": null,
+      "screen": ""
+    },
+    {
+      "voice": "Word is that AEW is reportedly very interested in signing her.",
+      "stamp": "REPORTEDLY",
+      "image": "Bayley | pointing at camera",
+      "shots": [
+        "Bayley | celebrating win"
+      ],
+      "pointer": false,
+      "screen": "",
+      "style": null
+    },
+    {
+      "voice": "However, expectations within WWE remain that she will choose to stay.",
+      "image": "Bayley | holding championship",
+      "shots": [
+        "Bayley | waving to fans"
+      ],
+      "pointer": false,
+      "screen": "",
+      "stamp": null,
+      "style": null
+    },
+    {
+      "voice": "Will Bayley re-sign with WWE or jump to AEW? Comment one or two.",
+      "screen": "STAY WITH WWE OR JOIN AEW?",
+      "vote": [
+        "Stay WWE",
+        "Join AEW"
+      ],
+      "pointer": false,
+      "stamp": null,
+      "style": null
+    }
+  ],
+  "caption": "THE REAL REASON BEHIND BAYLEY'S BIG CHOICE\n\nBayley's contract is coming up soon, and outside interest is growing. Word is that AEW is reportedly very interested in signing her. However, expectations within WWE remain that she will choose to stay.\n\nStay with wwe or join aew? Comment 1 for Stay WWE, 2 for Join AEW.\n\n#HeadOfTheTableTalk #Bayley #WWE #WrestlingNews",
+  "story": {
+    "title": "Rumor Roundup (Dec. 26, 2026): Bayley\u2019s big choice, Stephanie Vaquer, Jade Cargill injury, more!",
+    "summary": "Lead rumor: Bayley\u2019s big choice We\u2019re still keeping a close eye on Bayley\u2019s status with WWE and what the future may hold with word that her contract is coming up soon and AEW is interested. Well, the Wrestling Observer Newsletter notes that there has been an expectation within WWE, at least, that Bayley will stick [\u2026]",
+    "link": "https://www.cagesideseats.com/rumor-round-up/493879/rumor-roundup-dec-26-2026-bayleys-big-choice-stephanie-vaquer-jade-cargill-injury-wwe-aew",
+    "source": "Cageside Seats",
+    "published": 1798264800,
+    "image": "https://platform.cagesideseats.com/wp-content/uploads/sites/54/2026/12/gettyimages-2301718945.jpg?quality=90&strip=all&crop=0,0,100,100",
+    "heat": 9.0
+  }
+}
