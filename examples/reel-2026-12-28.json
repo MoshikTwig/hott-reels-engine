@@ -1,0 +1,25 @@
+{
+  "main_person": "Liv Morgan",
+  "title": "Liv Morgan's MSG Title Match Was Scrapped",
+  "segments": [
+    {"voice": "Liv Morgan's title match against Bayley at Madison Square Garden was scrapped. Here's what happened.",
+     "screen": "LIV MORGAN'S MSG TITLE MATCH SCRAPPED", "pointer": true, "image": "Liv Morgan | championship pose",
+     "shots": ["Liv Morgan | smiling with belt", "Bayley | entrance gear"]},
+    {"voice": "WWE had advertised Morgan defending the Women's World Championship against Bayley on Saturday night.",
+     "style": "report", "headline": "Liv Morgan vs Bayley Pulled From MSG", "highlight": "Liv Morgan", "tag": "REPORT",
+     "image": "Liv Morgan | holding title", "shots": ["Bayley | ready in ring"], "pointer": false},
+    {"voice": "Kelani Jordan got the title shot instead, and she beat Morgan by disqualification.",
+     "image": "Kelani Jordan | posing in ring", "shots": ["Liv Morgan | looking focused"], "pointer": false},
+    {"voice": "That turned into a six-woman tag match, where Jordan, Bayley and Becky Lynch beat Morgan's team.",
+     "image": "Becky Lynch | in ring", "shots": ["Kelani Jordan | celebrating win"], "pointer": false},
+    {"voice": "After the show, Morgan reacted online by sharing the original match graphic.",
+     "image": "Liv Morgan | talking to fans", "pointer": false},
+    {"voice": "Should Bayley still get her title match? Comment one or two.", "screen": "SHOULD BAYLEY STILL GET HER SHOT?",
+     "vote": ["YES", "NO"], "pointer": false}
+  ],
+  "caption": "LIV MORGAN'S MSG TITLE MATCH WAS SCRAPPED\n\nBayley was advertised as the challenger at Madison Square Garden, but Kelani Jordan stepped in and beat Morgan by disqualification.\n\nShould Bayley still get her title match? Comment 1 for Yes, 2 for No.\n\n#HeadOfTheTableTalk #LivMorgan #Bayley #KelaniJordan #WWE",
+  "story": {"title": "Liv Morgan Reacts To WWE Scrapping Advertised Title Match Against Bayley At MSG",
+    "summary": "Liv Morgan has addressed the change to her advertised title defense against Bayley at Madison Square Garden. Kelani Jordan challenged Morgan instead and won by disqualification, which led to a six-woman tag match with Becky Lynch.",
+    "link": "https://wrestlingheadlines.com/liv-morgan-reacts-to-wwe-scrapping-advertised-title-match-against-bayley-at-msg/",
+    "source": "Wrestling Headlines"}
+}
