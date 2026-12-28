@@ -190,6 +190,75 @@ class News(Case):
         self.assertTrue(self.posts()[0]["published"])
 
 
+class Day(Case):
+    """The posting times: news at 11, 15 and 19, yesterday's debate at 7. All hours are Israel time."""
+
+    def at(self, day, hour, minute=0):
+        return dt.datetime(2026, 12, day, hour, minute, tzinfo=tick.ZONE).astimezone(dt.UTC)
+
+    def batch(self, day, news=3, debate=True):
+        folder = self.dir / f"2026-12-{day}-news"
+        folder.mkdir()
+        (folder / "p.jpg").write_bytes(b"image")
+        posts = [{"image": "p.jpg", "caption": f"{day} news {i}", "image_headline": "H"} for i in range(news)]
+        posts += [{"image": "p.jpg", "caption": f"{day} debate", "image_headline": "H", "kicker": "?"}] * debate
+        (folder / "posts.json").write_text(json.dumps(posts))
+
+    def load(self, day):
+        file = self.dir / f"2026-12-{day}-news" / "posts.json"
+        return json.loads(file.read_text()) if file.exists() else None
+
+    def wake(self, day, hour, minute=0):
+        """What Tick would do, done."""
+        now = self.at(day, hour, minute)
+        action = tick.decide(now, self.load(day), self.load(day - 1))
+        before = len(self.meta.facebook)
+        if action == "publish":
+            publish.publish_due(self.dir, now)
+        return action, self.meta.facebook[before:]
+
+    def test_two_whole_days(self):
+        seen = {}
+        for day in (28, 29):
+            for hour in range(24):
+                for minute in (0, 41):  # Make's clock and GitHub's timer
+                    if (hour, minute) == (10, 41):
+                        self.batch(day)
+                    action, sent = self.wake(day, hour, minute)
+                    if sent:
+                        seen[day, hour, minute] = sent
+                    if action == "news":
+                        self.assertTrue(8 <= hour <= 10)
+        self.assertEqual(seen, {
+            (28, 11, 0): ["28 news 0"], (28, 15, 0): ["28 news 1"], (28, 19, 0): ["28 news 2"],
+            (29, 7, 0): ["28 debate"],
+            (29, 11, 0): ["29 news 0"], (29, 15, 0): ["29 news 1"], (29, 19, 0): ["29 news 2"]})
+        self.assertEqual(self.meta.facebook, self.meta.instagram)
+
+    def test_late_batch_still_goes_out(self):
+        self.assertEqual(self.wake(28, 11), ("news", []))
+        self.batch(28)
+        publish.publish_due(self.dir, self.at(28, 11, 12))  # the news run's own last step
+        publish.publish_due(self.dir, self.at(28, 11, 13))  # and a wake right behind it
+        self.assertEqual(self.meta.facebook, ["28 news 0"])
+
+    def test_fewer_news_posts_leave_the_debate_for_the_morning(self):
+        self.batch(28, news=1)
+        self.assertEqual([self.wake(28, hour)[1] for hour in (11, 15, 19)], [["28 news 0"], [], []])
+        self.assertEqual(self.wake(29, 7)[1], ["28 debate"])
+
+    def test_no_debate_yesterday(self):
+        self.batch(28, debate=False)
+        self.assertEqual((self.wake(29, 7)[0], self.wake(29, 8)[0]), ("nothing", "news"))
+
+    def test_refused_post_catches_up_without_the_next_one_early(self):
+        self.batch(28)
+        self.meta.fail["photo"] = [Reply(NO, 400)]
+        self.wake(28, 11)
+        self.assertEqual(self.wake(28, 12)[1], ["28 news 0"])
+        self.assertEqual(self.wake(28, 15)[1], ["28 news 1"])
+
+
 class SystemUser(Case):
     PAGE = {"id": "P", "name": "Page", "access_token": TOKEN + "-page",
             "instagram_business_account": {"id": "I", "username": "ig"}}

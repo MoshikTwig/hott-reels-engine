@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from engine import articles, factcheck, feeds, notify, postimage, writer
+from engine import articles, factcheck, feeds, notify, postimage, tick, writer
 
 ROOT = Path(__file__).resolve().parent.parent
 # Multi-topic articles: their main photo rarely matches any single story in them.
@@ -183,7 +183,9 @@ def main():
     publishing = config.get("publish", {})
     auto = publishing.get("enabled") and (os.environ.get("META_PAGE_TOKEN") or os.environ.get("MAKE_WEBHOOK_URL")
                                          or os.environ.get("MAKE_API_TOKEN"))
-    notify.send_posts(posts, publishing.get("slots") if auto else None)
+    times = iter(publishing.get("slots", []))
+    schedule = [f"{publishing.get('morning')} tomorrow" if tick.is_debate(post) else next(times, "later") for post in posts]
+    notify.send_posts(posts, schedule if auto else None)
     for post in posts:
         feeds.mark_used(post["story"]["link"], post["story"]["title"])
 

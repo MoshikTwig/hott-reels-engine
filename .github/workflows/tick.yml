@@ -31,13 +31,17 @@ jobs:
 
       - name: Start today's news run
         if: ${{ steps.due.outputs.action == 'news' }}
-        run: gh workflow run news-posts.yml -f count=3
+        # It waits until just after 10:00 Israel time, so a later wake may find it still at work.
+        run: |
+          busy=$(gh run list --workflow news-posts.yml --branch main --status in_progress --json databaseId -q length)
+          if [ "$busy" = "0" ]; then gh workflow run news-posts.yml -f count=3 -f after_reset=true
+          else echo "The news run is already at work."; fi
         env:
           GH_TOKEN: ${{ github.token }}
 
       - name: Send the next post
         if: ${{ steps.due.outputs.action == 'publish' }}
-        run: gh workflow run publish.yml
+        run: gh workflow run publish.yml -f due_only=true
         env:
           GH_TOKEN: ${{ github.token }}
 

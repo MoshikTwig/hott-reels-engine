@@ -4,6 +4,10 @@ Run often (Make's clock wakes it in each posting hour, GitHub's hourly timer is 
 any number of times: the batch is made once a day and each slot gets one post.
 
 python -m engine.tick   # prints news, publish or nothing (and writes it to $GITHUB_OUTPUT)
+
+Gemini's free daily quota starts over at midnight Pacific time: 10:00 in Israel, or 9:00 for a few weeks a year. So
+the batch is written just after 10:00, first in line for the new quota. Its news posts go out the same day, and its
+debate post, which doesn't age overnight, goes out the next morning.
 """
 
 import datetime as dt
@@ -12,22 +16,41 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-SLOTS = [7, 11, 15, 19]  # Israel time; matches publish.slots in config.yaml
+SLOTS = [11, 15, 19]  # Israel time, for the news posts; matches publish.slots in config.yaml
+MORNING = 7  # Israel time, for the debate post written the day before
+START = 8  # from this hour the news run may be started; it waits until just after 10:00 by itself
 ZONE = ZoneInfo("Asia/Jerusalem")
 
 
-def decide(now, posts):
-    """posts: today's queued posts, or None when today's batch hasn't been made yet."""
-    due = sum(1 for hour in SLOTS if now.astimezone(ZONE).hour >= hour)
-    if posts is None:
-        return "news" if due else "nothing"
-    published = sum(1 for post in posts if post.get("published"))
-    return "publish" if published < min(due, len(posts)) else "nothing"
+def is_debate(post):
+    return bool(post.get("kicker"))
 
 
-def _todays_posts(now):
+def due_posts(now, today, yesterday):
+    """What should be live by now and isn't: (whose batch, places in that batch, the first one goes first).
+
+    today, yesterday: the queued posts of that day, or None when there is no such batch.
+    """
+    hour = now.astimezone(ZONE).hour
+    if today is None:
+        waiting = [i for i, post in enumerate(yesterday or []) if is_debate(post) and not post.get("published")]
+        return "yesterday", waiting if MORNING <= hour < SLOTS[0] else []
+    news = [i for i, post in enumerate(today) if not is_debate(post)]
+    waiting = [i for i in news if not today[i].get("published")]
+    slots = min(sum(1 for slot in SLOTS if hour >= slot), len(news))
+    return "today", waiting[:max(0, slots - (len(news) - len(waiting)))]
+
+
+def decide(now, today, yesterday=None):
+    if due_posts(now, today, yesterday)[1]:
+        return "publish"
+    return "news" if today is None and now.astimezone(ZONE).hour >= START else "nothing"
+
+
+def _queued_posts(day):
+    now = dt.datetime.now(dt.UTC)
     repo = os.environ.get("GITHUB_REPOSITORY", "MoshikTwig/hott-reels-engine")
-    url = f"https://raw.githubusercontent.com/{repo}/queue/{now:%Y-%m-%d}-news/posts.json"
+    url = f"https://raw.githubusercontent.com/{repo}/queue/{day:%Y-%m-%d}-news/posts.json"
     response = requests.get(url, params={"t": int(now.timestamp())}, timeout=30)  # skip the raw cache
     return response.json() if response.ok else None
 
@@ -35,11 +58,11 @@ def _todays_posts(now):
 def decide_reel(now, posts, reel):
     """reel: today's Reel status.json, or None when no Reel was made today.
 
-    The news run starts the Reel itself; this is only the backup. "make" once in the late morning if the news
-    went out but no Reel came, "check" while a Reel is still waiting for its tap.
+    The news run starts the Reel itself; this is only the backup. "make" from noon if the news
+    was written but no Reel came, "check" while a Reel is still waiting for its tap.
     """
     if reel is None:
-        return "make" if posts is not None and 9 <= now.astimezone(ZONE).hour < 13 else "nothing"
+        return "make" if posts is not None and 12 <= now.astimezone(ZONE).hour < 15 else "nothing"
     return "check" if _open(reel) else "nothing"
 
 
@@ -73,8 +96,8 @@ def _todays_reel(now, suffix=""):
 
 def main():
     now = dt.datetime.now(dt.UTC)
-    posts = _todays_posts(now)
-    action = decide(now, posts)
+    posts = _queued_posts(now)
+    action = decide(now, posts, _queued_posts(now - dt.timedelta(days=1)))
     reel = decide_reel(now, posts, _todays_reel(now))
     afternoon = decide_afternoon(now, _todays_reel(now, "p"))
     print(action, reel, afternoon)

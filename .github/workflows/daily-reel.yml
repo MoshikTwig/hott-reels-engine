@@ -164,7 +164,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          python -c "from engine import notify; notify.send_text(\"Today's Reel couldn't be made this time. It will be tried again later this morning.\")"
+          python -c "from engine import notify; notify.send_text(\"Today's Reel couldn't be made this time. It will be tried again later today.\")"
 
       - name: Say on Telegram that no extra Reel came
         if: ${{ failure() && inputs.notify && !inputs.dry_run && steps.make.outcome == 'failure' && inputs.extra && !inputs.afternoon }}
