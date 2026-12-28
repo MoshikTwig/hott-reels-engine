@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest import mock
 
-from engine import reel, webphotos, writer
+from engine import faces, reel, webphotos, writer
 
 GOOD = {"story_index": 0, "main_person": "Liv Morgan", "title": "T", "caption": "HEADLINE\n\nEnough words for a caption here. #WWE",
         "segments": [{"voice": "This is the real reason", "screen": "THE REAL REASON", "image": "Liv Morgan | belt"},
@@ -107,6 +107,40 @@ class WriterTest(unittest.TestCase):
         with mock.patch.object(webphotos.requests, "get", return_value=site) as get:
             webphotos.news_sites("Liv Morgan")
         self.assertEqual(get.call_count, len(webphotos.WP_SITES))
+
+    def reference_from(self, photo):
+        """The file the reference face is read from, when Wikipedia leads with `photo` and Commons search is down."""
+        page = {"type": "standard", "description": "wrestler", "originalimage": {"source": photo}}
+        listed = {"query": {"pages": {"1": {"index": 0, "title": "File:Liv Morgan 2024.jpg", "imageinfo": [
+            {"thumburl": "https://x/Liv_Morgan_2024.jpg", "width": 900, "height": 900}]}}}}
+
+        def get(url, params=None, **_):
+            if "commons" not in url:
+                return Answer(200, page)
+            return Answer(200, listed if params["generator"] == "allimages" else {"error": {"code": "too-busy"}})
+
+        faces._references.clear()
+        with mock.patch.object(faces.requests, "get", get), mock.patch.object(faces, "available", return_value=True), \
+                mock.patch.object(faces, "_one_face", side_effect=lambda source, strict: source):
+            return faces.reference("Liv Morgan")
+
+    def test_a_wikipedia_photo_of_something_else_is_not_the_reference(self):
+        self.assertEqual(self.reference_from("https://x/Wrestling_-_Sikeston%2C_MO_1938.jpg"), "https://x/Liv_Morgan_2024.jpg")
+        self.assertEqual(self.reference_from("https://x/Liv_Morgan%2C_2025.jpg"), "https://x/Liv_Morgan%2C_2025.jpg")
+
+    def test_the_hook_shows_the_person_the_reel_is_about(self):
+        class Picker:
+            def __init__(self, *_):
+                self.by_person = {"Bayley": ["b"], "Liv Morgan": ["l"]}
+
+            def photo_for(self, wanted, key):
+                return "l" if wanted.startswith("Liv") and key != "0" else "b"
+
+        script = {"main_person": "Liv Morgan", "segments": [
+            {"image": "Liv Morgan | a"}, {"image": "Liv Morgan | b"}, {"voice": "?"}]}
+        with mock.patch.object(webphotos, "WebPhotoPicker", Picker):
+            found, distinct, own = reel.find_photos(script, None)
+        self.assertEqual((found["0"], distinct, own), ("l", 2, 1))
 
 
 if __name__ == "__main__":
