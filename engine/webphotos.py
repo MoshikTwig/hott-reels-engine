@@ -156,7 +156,7 @@ WP_SITES = ("wrestlingnews.co", "www.ringsidenews.com", "www.wrestlingheadlines.
 
 def news_sites(name, count=40):
     """Featured photos of recent articles that name the person in their headline, as (image url, title)."""
-    results = []
+    results, named = [], 0
     for site in WP_SITES:
         try:
             page = requests.get(f"https://{site}/wp-json/wp/v2/posts", headers=HEADERS, timeout=20, params={
@@ -171,10 +171,12 @@ def news_sites(name, count=40):
             for media in (post.get("_embedded") or {}).get("wp:featuredmedia") or []:
                 if isinstance(media, dict) and media.get("source_url"):
                     results.append((media["source_url"], f"{title} {media.get('alt_text', '')} {post.get('link', '')}"))
-        if len(results) >= count:
+        # Only photos that name the person can be used, so only those count: a site answers with plenty of others.
+        named = sum(names_person(t, name) for _, t in results)
+        if named >= count:
             break
-    print(f"News sites for {name!r}: {len(results)} photos, {sum(names_person(t, name) for _, t in results)} name them")
-    return results[:count]
+    print(f"News sites for {name!r}: {len(results)} photos, {named} name them")
+    return results
 
 
 def picture_id(url):

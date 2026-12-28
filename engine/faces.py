@@ -9,6 +9,7 @@ import os
 import re
 import time
 from pathlib import Path
+from urllib.parse import unquote
 
 import requests
 
@@ -77,6 +78,20 @@ def _read(data):
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 
 
+def _commons_by_file_name(name, limit):
+    """Commons photos whose file name starts with the name. A plain list, so it also answers while search is down."""
+    try:
+        data = requests.get(COMMONS_API, headers=WIKI_HEADERS, timeout=20, params={
+            "action": "query", "format": "json", "generator": "allimages", "gaiprefix": name.replace(" ", "_"),
+            "gailimit": limit, "prop": "imageinfo", "iiprop": "url|size", "iiurlwidth": 1280}).json()
+    except (requests.RequestException, ValueError) as error:
+        print(f"  Commons file list for {name!r} failed: {str(error)[:80]}")
+        return {}
+    pages = (data.get("query") or {}).get("pages") or {}
+    print(f"  Commons file list for {name!r}: {len(pages)} files")
+    return pages
+
+
 def commons_files(name, limit=20):
     """Freely licensed photos on Wikimedia Commons whose file name or description names the person,
     as (image url, title). Commons answers reliably, unlike the image search engines."""
@@ -100,7 +115,7 @@ def commons_files(name, limit=20):
             print(f"  Commons search for {name!r}: no files ({str(data)[:120]})")
         break
     if pages is None:
-        return []
+        pages = _commons_by_file_name(name, limit)
     found = []
     for info in sorted(pages.values(), key=lambda p: p.get("index", 0)):
         image = (info.get("imageinfo") or [{}])[0]
@@ -123,7 +138,9 @@ def _one_face(source, strict):
 
 def reference(name):
     """The person's face from their Wikipedia photo, or None. When no face can be read from that photo
-    (sunglasses, a far-away shot), a Commons photo named after them that shows one clear face is used."""
+    (sunglasses, a far-away shot), a Commons photo named after them that shows one clear face is used.
+    The Wikipedia photo only counts when its file name names the person: on 2026-12-28 Liv Morgan's page led with
+    a wrestling photo from 1938, and every real photo of her was refused."""
     if name in _references:
         return _references[name]
     _references[name] = None
@@ -136,9 +153,15 @@ def reference(name):
             info = page.json() if page.ok else {}
             if info.get("type") != "standard" or "wrestl" not in (info.get("description", "") + info.get("extract", "")).lower():
                 continue
-            wiki = [(info.get(key) or {}).get("source") for key in ("originalimage", "thumbnail")]
-            sources = list(wiki)
             from engine.webphotos import names_person  # here, because webphotos imports this module
+            wiki = [(info.get(key) or {}).get("source") for key in ("originalimage", "thumbnail")]
+            # A ring name like "MJF" can have its photo under the full name, which the page's first lines give.
+            full = re.match(r"[^(,]+", info.get("extract", "")).group(0) if info.get("extract") else ""
+            named = [s for s in wiki if s and any(names_person(unquote(s).replace("_", " "), n)
+                                                  for n in (name, info.get("title", "").partition(" (")[0], full))]
+            if any(wiki) and not named:
+                print(f"Wikipedia's photo for {name} isn't named after them, not used: {wiki[0] or wiki[1]}"[:160])
+            sources = list(named)
             sources += [url for url, file in commons_files(name, 10) if names_person(file.replace("_", " "), name)
                         and not re.search(r"\bvs\.?\b| and | & |\bwith\b", file.replace("_", " "), re.I)][:5]
             for source in dict.fromkeys(s for s in sources if s):
