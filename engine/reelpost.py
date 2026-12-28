@@ -1,4 +1,5 @@
-"""Act on the Post / Skip buttons under the daily Reel in Telegram, and post an approved Reel through Make.
+"""Act on the Post / Skip buttons under the daily Reel in Telegram, and post an approved Reel, straight to
+Meta or through Make (see engine/publish.py).
 
 python -m engine.reelpost --queue reel-queue   # read new button taps; post or skip; update status.json
 python -m engine.reelpost --queue reel-queue --wait 300   # listen for the tap for 5 hours and act at once
@@ -14,7 +15,7 @@ from pathlib import Path
 
 import requests
 
-from engine import make, notify
+from engine import make, meta, notify
 
 
 def _telegram(method, **data):
@@ -89,6 +90,53 @@ def post_reel(status):
     return None if response.ok else f"Make answered {response.status_code}: {response.text[:200]}"
 
 
+MAX_TRIES = 3
+
+
+def _post_approved(status_file, status):
+    """Post an approved Reel and save the result before anything else can go wrong."""
+    def save():
+        status_file.write_text(json.dumps(status, indent=2))
+
+    title = status.get("title", "")
+    if meta.direct():
+        status["state"] = "approved"
+        status["tries"] = status.get("tries", 0) + 1
+        save()
+        done = meta.deliver(status, status["caption"], video=status_file.parent / "reel.mp4",
+                            video_url=video_url(status["date"]))
+        if done:
+            status["state"] = "posted"
+        save()
+        lines = [f"Reel: {title}", *meta.report(status)]
+        if not done:
+            lines.append("What is missing will be tried again at the next check." if status["tries"] < MAX_TRIES
+                         else "Given up after 3 tries.")
+        notify.send_text("\n".join(lines))
+        return
+    error = post_reel(status)
+    status["state"] = "approved" if error else "sent to Make"
+    status["error"] = error
+    save()
+    if error:
+        notify.send_text(f"Got your OK for the Reel, but it wasn't posted: {error}")
+    else:
+        notify.send_text(f"The Reel ({title}) was sent to Make for Facebook and Instagram.")
+        status["make_result"] = _make_result()
+        save()
+
+
+def retry_approved(queue):
+    """Try again to post Reels that were approved but didn't reach every place."""
+    changed = False
+    for status_file in sorted(queue.glob("*-reel/status.json")):
+        status = json.loads(status_file.read_text())
+        if meta.direct() and status.get("state") == "approved" and 0 < status.get("tries", 0) < MAX_TRIES:
+            _post_approved(status_file, status)
+            changed = True
+    return changed
+
+
 def _make_result():
     """Wait for Make's run of the Reel and say on Telegram whether Facebook and Instagram took it."""
     import time
@@ -125,15 +173,7 @@ def handle(queue, wait=0):
             notify.send_text(f"Skipped today's Reel ({status.get('title', '')}). Nothing was posted.")
         elif action == "post":
             _quiet("answerCallbackQuery", callback_query_id=callback_id, text="Posting it now.")
-            error = post_reel(status)
-            if error:
-                status["state"] = "approved"
-                status["error"] = error
-                notify.send_text(f"Got your OK for the Reel, but it wasn't posted: {error}")
-            else:
-                status["state"] = "sent to Make"
-                notify.send_text(f"The Reel ({status.get('title', '')}) was sent to Make for Facebook and Instagram.")
-                status["make_result"] = _make_result()
+            _post_approved(status_file, status)
         status["decided"] = dt.datetime.now(dt.UTC).isoformat(timespec="minutes")
         status_file.write_text(json.dumps(status, indent=2))
         changed = True
@@ -148,14 +188,8 @@ def post_now(queue, date):
     if status["state"] not in ("waiting", "approved"):
         print(f"{date} is already {status['state']}.")
         return False
-    error = post_reel(status)
-    status["state"] = "approved" if error else "sent to Make"
-    status["error"] = error
+    _post_approved(status_file, status)
     status["decided"] = dt.datetime.now(dt.UTC).isoformat(timespec="minutes")
-    notify.send_text(f"Got your OK for the Reel, but it wasn't posted: {error}" if error else
-                     f"The Reel ({status.get('title', '')}) was sent to Make for Facebook and Instagram.")
-    if not error:
-        status["make_result"] = _make_result()
     status_file.write_text(json.dumps(status, indent=2))
     print(f"{date}: {status['state']} {status.get('make_result', '')}")
     return True
@@ -190,7 +224,8 @@ def main():
     elif args.wait:
         changed = wait_for_tap(args.queue, args.wait)
     else:
-        changed = handle(args.queue)
+        changed = retry_approved(args.queue)
+        changed = handle(args.queue) or changed
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
             out.write(f"changed={'true' if changed else 'false'}\n")

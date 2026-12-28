@@ -40,7 +40,12 @@ def decide_reel(now, posts, reel):
     """
     if reel is None:
         return "make" if posts is not None and 9 <= now.astimezone(ZONE).hour < 13 else "nothing"
-    return "check" if reel.get("state") == "waiting" else "nothing"
+    return "check" if _open(reel) else "nothing"
+
+
+def _open(reel):
+    """Still waiting for its tap, or approved but not yet posted everywhere (engine/reelpost.py tries 3 times)."""
+    return reel.get("state") == "waiting" or (reel.get("state") == "approved" and 0 < reel.get("tries", 0) < 3)
 
 
 AFTERNOON = (15, 20)  # Israel hours in which the afternoon Reel may be started; it goes out at 16:00
@@ -56,7 +61,7 @@ def decide_afternoon(now, reel):
     """
     if reel is None:
         return "make" if AFTERNOON[0] <= now.astimezone(ZONE).hour < AFTERNOON[1] else "nothing"
-    return "check" if reel.get("state") == "waiting" else "nothing"
+    return "check" if _open(reel) else "nothing"
 
 
 def _todays_reel(now, suffix=""):

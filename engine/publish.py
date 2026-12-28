@@ -1,12 +1,14 @@
 """Publish the next post of today's queue to the Facebook Page and Instagram.
 
-Two ways, whichever secret is set:
-- MAKE_WEBHOOK_URL or MAKE_API_TOKEN: hand the post to a Make.com scenario, which posts it with Make's own Meta connection.
+Two ways, chosen by the repository variable PUBLISH_VIA:
+- "make" (the default): hand the post to a Make.com scenario, which posts it with Make's own Meta connection.
   Make needs the image at a public URL: the queue branch of this (public) repo.
-- META_PAGE_TOKEN: post directly through the Graph API with a Page token from a Meta developer app.
+- "meta": post directly through the Graph API, with META_PAGE_TOKEN (a Page token from a Meta developer app).
+  Each post gets its real link, and one that fails stays in the queue for the next posting time.
 
 python -m engine.publish --queue out    # publish the next unpublished post from out/<today>-news/
 python -m engine.publish --check        # only test the connection, post nothing
+python -m engine.publish --check-meta   # the same for Meta, also while Make still does the posting
 """
 
 import argparse
@@ -18,6 +20,9 @@ from pathlib import Path
 import requests
 
 from engine import make, meta, notify
+
+
+MAX_TRIES = 3  # posting times a failing post gets before it is given up
 
 
 def _image_url(date_dir, image_name):
@@ -36,8 +41,8 @@ def _send_to_make(post, image_url, test=False):
         raise meta.MetaError(f"Make answered {response.status_code}: {response.text[:300]}")
 
 
-def check():
-    if make.enabled():
+def check(through_meta=False):
+    if not (through_meta or meta.direct()) and make.enabled():
         # A sample with every field, so Make learns the data structure while its webhook is listening.
         # Send it before the scenario is switched on, or it gets posted.
         repo = os.environ.get("GITHUB_REPOSITORY", "MoshikTwig/hott-reels-engine")
@@ -54,6 +59,7 @@ def check():
 
 
 def publish_next(queue_dir):
+    """Publish the next post. When that was a retry of a failed one, publish the post that is due now as well."""
     today = queue_dir / f"{dt.datetime.now(dt.UTC):%Y-%m-%d}-news"
     posts_file = today / "posts.json"
     if not posts_file.exists():
@@ -64,63 +70,63 @@ def publish_next(queue_dir):
     if not waiting:
         print("All of today's posts are already published.")
         return True
-    index = waiting[0]
+    retried = bool(posts[waiting[0]].get("tries"))
+    ok = _publish_one(posts_file, posts, waiting[0])
+    if retried and len(waiting) > 1:
+        ok = _publish_one(posts_file, posts, waiting[1]) and ok
+    return ok
+
+
+def _publish_one(posts_file, posts, index):
     post = posts[index]
-    image = today / Path(post["image"]).name
+    image = posts_file.parent / Path(post["image"]).name
+    post["tries"] = post.get("tries", 0) + 1
+    if meta.direct():
+        done = meta.deliver(post, post["caption"], image=image, image_url=_image_url(posts_file.parent.name, image.name))
+        return _finish(posts_file, posts, index, done)
 
-    errors = []
-    if make.enabled():
-        try:
-            _send_to_make(post, _image_url(today.name, image.name))
-            post["sent_to_make"] = True
-        except (meta.MetaError, requests.RequestException) as error:
-            errors.append(f"Make: {error}")
-        return _finish(posts_file, posts, index, errors)
-
-    token = meta.page_token()
-    page, instagram = meta.accounts(token)
+    post["errors"] = []
+    done = True
     try:
-        photo_id, post["facebook_post"] = meta.post_facebook(token, page["id"], image, post["caption"])
-    except meta.MetaError as error:
-        errors.append(f"Facebook: {error}")
-        photo_id = None
-    if instagram and photo_id:
-        try:
-            post["instagram_post"] = meta.post_instagram(token, instagram["id"], meta.photo_url(token, photo_id),
-                                                         post["caption"])
-        except meta.MetaError as error:
-            errors.append(f"Instagram: {error}")
-    return _finish(posts_file, posts, index, errors)
+        _send_to_make(post, _image_url(posts_file.parent.name, image.name))
+        post["sent_to_make"] = True
+    except meta.MetaError as error:  # Make said no, so nothing was posted and it can be tried again
+        post["errors"].append(f"Make: {error}")
+        done = False
+    except requests.RequestException as error:  # Make may have taken it, so don't send it twice
+        post["errors"].append(f"Make: no answer ({type(error).__name__}), look whether the post is live")
+    return _finish(posts_file, posts, index, done)
 
 
-def _finish(posts_file, posts, index, errors):
-    """Record the attempt so it is never posted twice, and tell Telegram how it went."""
+def _finish(posts_file, posts, index, done):
+    """Save the result first, so a post is never sent twice, and then tell Telegram how it went."""
     post = posts[index]
-    post["published"] = dt.datetime.now(dt.UTC).isoformat(timespec="minutes")
-    post["errors"] = errors
+    if done or post["tries"] >= MAX_TRIES:
+        post["published"] = dt.datetime.now(dt.UTC).isoformat(timespec="minutes")
     posts_file.write_text(json.dumps(posts, indent=2))
 
     label = f"Post {index + 1} of {len(posts)} ({post['image_headline']})"
-    places = [name for name, key in (("Facebook", "facebook_post"), ("Instagram", "instagram_post")) if post.get(key)]
     if post.get("sent_to_make"):
-        lines = [f"{label} was sent to Make for Facebook and Instagram."]
+        lines = [f"{label} was sent to Make for Facebook and Instagram.", *post["errors"]]
     else:
-        lines = [f"{label} is live on {' and '.join(places)}." if places else f"{label} could not be posted."]
-    if post.get("facebook_post"):
-        lines.append(f"https://www.facebook.com/{post['facebook_post']}")
-    lines += errors
-    notify.send_text("\n".join(lines))
+        lines = [label, *meta.report(post)]
+    if not post.get("published"):
+        lines.append("What is missing will be tried again at the next posting time today.")
+    elif not done:
+        lines.append(f"Given up after {post['tries']} tries.")
     print("\n".join(lines))
-    return not errors
+    notify.send_text("\n".join(lines))
+    return not post["errors"]
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--queue", type=Path, default=Path("out"), help="Folder that holds <date>-news/")
     parser.add_argument("--check", action="store_true", help="Only test the connection, post nothing")
+    parser.add_argument("--check-meta", action="store_true", help="Only test the Meta connection, post nothing")
     args = parser.parse_args()
-    if args.check:
-        check()
+    if args.check or args.check_meta:
+        check(args.check_meta)
     elif not publish_next(args.queue):
         raise SystemExit(1)
 

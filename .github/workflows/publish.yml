@@ -8,6 +8,11 @@ on:
         type: boolean
         default: false
 
+      check_meta:
+        description: Only test the direct Meta connection (Make keeps posting), post nothing
+        type: boolean
+        default: false
+
 permissions:
   contents: write
 
@@ -17,8 +22,9 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30  # room for retries: a run cut off mid-way would forget what it posted
     env:
+      PUBLISH_VIA: ${{ vars.PUBLISH_VIA }}
       META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
       MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
       MAKE_API_TOKEN: ${{ secrets.MAKE_API_TOKEN }}
@@ -38,15 +44,19 @@ jobs:
         if: ${{ inputs.check_only }}
         run: python -m engine.publish --check
 
+      - name: Test the direct Meta connection
+        if: ${{ inputs.check_meta }}
+        run: python -m engine.publish --check-meta
+
       - name: Publish the next post
-        if: ${{ !inputs.check_only }}
+        if: ${{ !inputs.check_only && !inputs.check_meta }}
         run: |
           git fetch -q origin queue || { echo "Nothing queued yet."; exit 0; }
           git worktree add -q queue FETCH_HEAD
           python -m engine.publish --queue queue
 
       - name: Remember what was published
-        if: ${{ !cancelled() && !inputs.check_only && hashFiles('queue/**/posts.json') != '' }}
+        if: ${{ !cancelled() && !inputs.check_only && !inputs.check_meta && hashFiles('queue/**/posts.json') != '' }}
         run: |
           cd queue
           git add -A
