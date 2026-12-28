@@ -1,6 +1,7 @@
 """Send the finished Reel to Telegram for review before posting."""
 
 import os
+import time
 
 import requests
 
@@ -31,9 +32,17 @@ def send_text(text):
     if not token or not chat_id:
         print("Telegram secrets not set, skipping message.")
         return
-    requests.post(f"https://api.telegram.org/bot{token}/sendMessage", timeout=60, data={
-        "chat_id": chat_id, "text": text[:4096], "disable_web_page_preview": "true",
-    }).raise_for_status()
+    # A message is only a report: when Telegram drops the connection it must not fail the run that did the work.
+    for wait in (5, 20, None):
+        try:
+            requests.post(f"https://api.telegram.org/bot{token}/sendMessage", timeout=60, data={
+                "chat_id": chat_id, "text": text[:4096], "disable_web_page_preview": "true",
+            }).raise_for_status()
+            return
+        except requests.RequestException as error:
+            print(f"Telegram message not sent ({type(error).__name__}).")
+            if wait:
+                time.sleep(wait)
 
 
 def send_posts(posts, schedule=None):
