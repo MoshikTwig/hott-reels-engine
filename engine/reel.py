@@ -94,11 +94,18 @@ def write_script(stories, model, hot=False):
     script = writer.ask_json(PROMPT.format(stories=material), model)
     if isinstance(script, list):  # the backup model sometimes wraps the answer in a list
         script = next((item for item in script if isinstance(item, dict)), {})
-    index = int(script.get("story_index", 0))
+    if not isinstance(script, dict):
+        raise writer.BadScript("the answer is not a script")
+    try:
+        index = int(script.get("story_index") or 0)
+    except (TypeError, ValueError):
+        index = 0
     story = stories[index if 0 <= index < len(stories) else 0]
-    segments = script.get("segments") or []
+    segments = script["segments"] = script.get("segments") or []
     if len(segments) < 3:
-        raise SystemExit(f"The script came back too short: {script}")
+        raise writer.BadScript(f"only {len(segments)} segments")
+    if not all(isinstance(segment, dict) and segment.get("voice") for segment in segments):
+        raise writer.BadScript("a segment has nothing to say")
     for segment in segments[1:]:
         segment["pointer"] = False
     last = segments[-1]
@@ -196,6 +203,7 @@ def send_for_approval(reel, script, date):
     }).raise_for_status()
 
 
+MIN_OWN_PHOTOS = 2  # and at least this many of them show the person the Reel is about
 MIN_PHOTOS = 6  # fewer distinct photos than this and the Reel looks repetitive: try another story
 
 
@@ -238,7 +246,8 @@ class Prefetched:
 
 
 def find_photos(script, out_dir):
-    """Find every photo the script asks for. Returns (photos by key, number of distinct photos)."""
+    """Find every photo the script asks for. Returns (photos by key, number of distinct photos, how many of those
+    show the person the Reel is about)."""
     picker = webphotos.WebPhotoPicker(out_dir, script.get("story"))
     found = {}
     for i, segment in enumerate(script["segments"][:-1]):
@@ -248,9 +257,13 @@ def find_photos(script, out_dir):
             if path:  # a reused photo is recorded too, so the renderer shows that one and not the last frame
                 found[key] = path
     distinct = len(set(found.values()))
+    person = script.get("main_person") or ""
+    own = [path for name, paths in picker.by_person.items() if webphotos.names_person(name, person) for path in paths]
+    if own and found.get("0") not in own:  # the hook names the person, so it must show them
+        found["0"] = own[0]
     if found and "0" not in found:  # the hook must never open on an empty frame
         found["0"] = next(iter(found.values()))
-    return found, distinct
+    return found, distinct, len(own)
 
 
 def main():
@@ -270,7 +283,7 @@ def main():
     out_dir = ROOT / "out" / f"{date}-reel"
     if args.script:
         script = writer.enforce_rules(json.loads(Path(args.script).read_text()))
-        found, distinct = find_photos(script, out_dir)
+        found, distinct, own = find_photos(script, out_dir)
     else:
         used_today = todays_reel_stories(today, "p") if args.afternoon else []
         stories = trending.hot_stories(config, skip=used_today) if args.afternoon else todays_stories(config)
@@ -285,8 +298,12 @@ def main():
         for attempt in range(4):
             if not stories:
                 raise SystemExit("No story had enough photos for a Reel today.")
-            script = write_script(stories, config["ai"]["model"], hot=args.afternoon)
-            person = script.get("main_person", "")
+            try:
+                script = write_script(stories, config["ai"]["model"], hot=args.afternoon)
+            except writer.BadScript as error:
+                print(f"The script can't be used ({error}), asking again")
+                continue
+            person = script.get("main_person") or ""
             hook = script["segments"][0].get("voice", "")
             if not (well_known(person) and webphotos.names_person(hook, person)):
                 print(f"{script['story']['title']}: {person!r} isn't a well-known wrestler, trying another story")
@@ -296,9 +313,9 @@ def main():
                 print(f"{script['story']['title']}: today already had a Reel about {person}, trying another story")
                 stories = [s for s in stories if s["link"] != script["story"]["link"]]
                 continue
-            found, distinct = find_photos(script, out_dir)
-            print(f"{script['story']['title']}: {distinct} distinct photos")
-            if distinct >= MIN_PHOTOS:
+            found, distinct, own = find_photos(script, out_dir)
+            print(f"{script['story']['title']}: {distinct} distinct photos, {own} of {person}")
+            if distinct >= MIN_PHOTOS and own >= MIN_OWN_PHOTOS:
                 break
             stories = [s for s in stories if s["link"] != script["story"]["link"]]
         else:
