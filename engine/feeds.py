@@ -8,7 +8,7 @@ import time
 import feedparser
 import requests
 
-from engine import state
+from engine import articles, state
 
 MAX_AGE_HOURS = 36
 SAME_STORY = 0.6  # share of title words two headlines must share to count as the same story
@@ -48,7 +48,8 @@ def _feed_image(entry):
     return html.unescape(match.group(1)) if match else ""
 
 
-def fresh_stories(feed_urls, limit=15):
+def fresh_stories(feed_urls, limit=15, full_text=False):
+    """`full_text` also keeps the whole article, for feeds that carry it, in story["article"]."""
     seen = set(state.load("seen_stories", []))
     used_titles = state.load("used_titles", [])
     cutoff = time.time() - MAX_AGE_HOURS * 3600
@@ -86,6 +87,8 @@ def fresh_stories(feed_urls, limit=15):
                 "published": stamp,
                 "image": _feed_image(entry),
             })
+            if full_text:
+                stories[-1]["article"] = articles.from_feed(entry)
     stories.sort(key=lambda s: s["published"], reverse=True)
     return stories[:limit]
 

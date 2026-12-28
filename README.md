@@ -19,6 +19,12 @@ After the news, it adds one **Table Debate** post: a hot take or question about 
 
 The images and captions arrive in Telegram ready to post.
 
+### Getting the facts right
+
+- The posts are written from the full article (from the feed, or else the article's page), because feed summaries stop in the middle of a sentence. When it can't be read, the summary is used. The article text is only kept in memory: it is never saved in the queue.
+- `engine/factcheck.py` then checks every post against its story. Plain rules correct misspelled names and catch match results and title changes the story doesn't have, disqualification wins shown as normal wins, and copied sentences. After that Gemini compares each claim with the story and corrects it. A post that can't be made right is dropped and a spare takes its place, so some days may have fewer posts. If Gemini doesn't answer, the rules alone decide, and a post whose headline may hold a misspelled name is dropped.
+- The run's log shows each correction and each dropped post, in lines that start with `Fact check:`.
+
 ### Automatic posting
 
 The posts go live by themselves at 07:00, 11:00, 15:00 and 19:00 Israel time, and Telegram gets a message for each. The repository variable `PUBLISH_VIA` chooses how:

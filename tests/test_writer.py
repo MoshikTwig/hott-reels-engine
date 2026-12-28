@@ -84,6 +84,14 @@ class WriterTest(unittest.TestCase):
             writer.ask_json("p", "main")
         self.assertEqual(len(self.asked), writer.MAX_MODELS)
 
+    def test_impatient_call_tries_three_models_once_without_waiting(self):
+        self.listed = ["a-flash", "b-flash", "c-flash"]
+        self.answers = {name: [Answer(503)] for name in ("main", writer.BACKUP_MODEL, *self.listed)}
+        with self.assertRaises(SystemExit):
+            writer.ask_json("p", "main", temperature=0, patient=False)
+        self.assertEqual(self.asked, ["main", writer.BACKUP_MODEL, "c-flash"])
+        self.sleep.assert_not_called()
+
     def test_extra_data_after_the_answer(self):
         self.assertEqual(writer.parse_json('{"a": 1}\n}'), {"a": 1})
         self.assertEqual(writer.parse_json('```json\n{"a": "it\\\'s"}\n```'), {"a": "it\\'s"})
