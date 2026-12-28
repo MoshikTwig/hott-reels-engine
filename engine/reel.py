@@ -94,11 +94,18 @@ def write_script(stories, model, hot=False):
     script = writer.ask_json(PROMPT.format(stories=material), model)
     if isinstance(script, list):  # the backup model sometimes wraps the answer in a list
         script = next((item for item in script if isinstance(item, dict)), {})
-    index = int(script.get("story_index", 0))
+    if not isinstance(script, dict):
+        raise writer.BadScript("the answer is not a script")
+    try:
+        index = int(script.get("story_index") or 0)
+    except (TypeError, ValueError):
+        index = 0
     story = stories[index if 0 <= index < len(stories) else 0]
-    segments = script.get("segments") or []
+    segments = script["segments"] = script.get("segments") or []
     if len(segments) < 3:
-        raise SystemExit(f"The script came back too short: {script}")
+        raise writer.BadScript(f"only {len(segments)} segments")
+    if not all(isinstance(segment, dict) and segment.get("voice") for segment in segments):
+        raise writer.BadScript("a segment has nothing to say")
     for segment in segments[1:]:
         segment["pointer"] = False
     last = segments[-1]
@@ -285,8 +292,12 @@ def main():
         for attempt in range(4):
             if not stories:
                 raise SystemExit("No story had enough photos for a Reel today.")
-            script = write_script(stories, config["ai"]["model"], hot=args.afternoon)
-            person = script.get("main_person", "")
+            try:
+                script = write_script(stories, config["ai"]["model"], hot=args.afternoon)
+            except writer.BadScript as error:
+                print(f"The script can't be used ({error}), asking again")
+                continue
+            person = script.get("main_person") or ""
             hook = script["segments"][0].get("voice", "")
             if not (well_known(person) and webphotos.names_person(hook, person)):
                 print(f"{script['story']['title']}: {person!r} isn't a well-known wrestler, trying another story")
