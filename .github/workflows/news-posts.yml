@@ -46,7 +46,7 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
       AUTO_POST: ${{ secrets.META_PAGE_TOKEN != '' || secrets.MAKE_WEBHOOK_URL != '' || secrets.MAKE_API_TOKEN != '' }}
-    timeout-minutes: 50
+    timeout-minutes: 75   # a slow day for Gemini: writing, the fact check and one more try all wait for it
     steps:
       - uses: actions/checkout@v5
 

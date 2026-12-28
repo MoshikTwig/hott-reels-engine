@@ -92,7 +92,7 @@ def _available_flash_model(key):
     return sorted(flash, reverse=True)[0]
 
 
-def _generate(model, key, prompt, attempts):
+def _generate(model, key, prompt, attempts, temperature=0.8):
     """Call one model, retrying slow or busy answers. Returns the response, or None if it never answered."""
     for attempt in range(1, attempts + 1):
         try:
@@ -101,7 +101,7 @@ def _generate(model, key, prompt, attempts):
                 headers={"x-goog-api-key": key},
                 json={
                     "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8},
+                    "generationConfig": {"responseMimeType": "application/json", "temperature": temperature},
                 },
                 timeout=(15, 90),
             )
@@ -129,19 +129,21 @@ def parse_json(text):
         return json.loads(fixed, strict=False)
 
 
-def ask_json(prompt, model):
-    """Send a prompt to Gemini and return its JSON answer, moving to a backup model whenever one fails."""
+def ask_json(prompt, model, temperature=0.8, patient=True):
+    """Send a prompt to Gemini and return its JSON answer, moving to a backup model whenever one fails.
+    `patient=False` gives up after one try each on three models, for work the day can do without."""
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         raise SystemExit("GEMINI_API_KEY is not set. Add it as a GitHub secret.")
-    chain = [os.environ.get("GEMINI_MODEL", model)] + BACKUP_MODELS
+    chain = [os.environ.get("GEMINI_MODEL", model)] + (BACKUP_MODELS if patient else BACKUP_MODELS[:2])
     tried, problems = [], []
     while chain:
         name = chain.pop(0)
         if name in tried:
             continue
         tried.append(name)
-        response = _generate(name, key, prompt, attempts=3 if len(tried) == 1 else 2)
+        response = _generate(name, key, prompt, attempts=(3 if len(tried) == 1 else 2) if patient else 1,
+                             temperature=temperature)
         if response is None or response.status_code in BUSY:
             problems.append(f"{name}: busy or not answering")
         elif response.status_code == 404:
@@ -157,7 +159,7 @@ def ask_json(prompt, model):
                 problems.append(f"{name}: unreadable answer ({error})")
         if chain:
             print(f"{problems[-1]}, trying {chain[0]} instead.")
-    raise SystemExit("Gemini could not write the posts. " + "; ".join(problems))
+    raise SystemExit("Gemini could not answer. " + "; ".join(problems))
 
 
 def write_script(fmt, material, model):
@@ -193,5 +195,6 @@ def enforce_rules(script, hashtag="#HeadOfTheTableTalk"):
 
 
 def story_material(stories):
-    lines = [f"[{i}] {s['title']} ({s['source']})\n{s['summary']}" for i, s in enumerate(stories)]
+    """Each story's number, title and text: the full article when we have it, else the feed's summary."""
+    lines = [f"[{i}] {s['title']} ({s['source']})\n{s.get('article') or s['summary']}" for i, s in enumerate(stories)]
     return "Stories:\n" + "\n\n".join(lines)
