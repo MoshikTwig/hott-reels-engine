@@ -102,6 +102,7 @@ jobs:
         if: ${{ !cancelled() && steps.write.outcome == 'success' && !inputs.dry_run && env.AUTO_POST == 'true' }}
         env:
           PUBLISH_VIA: ${{ vars.PUBLISH_VIA }}
+          META_PAGE_ID: ${{ vars.META_PAGE_ID }}
           META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
           MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
           MAKE_API_TOKEN: ${{ secrets.MAKE_API_TOKEN }}

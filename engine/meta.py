@@ -20,9 +20,10 @@ TEMPORARY = {1, 2, 4, 17, 32, 341, 613}  # Meta error codes for "try again later
 class MetaError(Exception):
     """Meta refused. `temporary` means trying again later can work."""
 
-    def __init__(self, message, temporary=False):
+    def __init__(self, message, temporary=False, code=None):
         super().__init__(message)
         self.temporary = temporary
+        self.code = code
 
 
 class MetaUnsure(MetaError):
@@ -60,7 +61,7 @@ def _request(method, url, publishes=False, **kwargs):
     temporary = response.status_code >= 500 or code in TEMPORARY or bool(error.get("is_transient"))
     unclear = response.status_code >= 500 or code in (1, 2)
     kind = MetaUnsure if publishes and unclear else MetaError
-    raise kind(f"{where}: {message} (code {code})", temporary=temporary)
+    raise kind(f"{where}: {message} (code {code})", temporary=temporary, code=code)
 
 
 def _call(method, path, token, publishes=False, **kwargs):
@@ -75,9 +76,31 @@ def page_token():
 
 
 def accounts(token):
-    """The Page the token belongs to, and the Instagram account linked to it (or None)."""
-    page = _call("GET", "me", token, params={"fields": "id,name,instagram_business_account{id,username}"})
-    return page, page.get("instagram_business_account")
+    """The Page, the Instagram account linked to it (or None), and the Page's own token.
+
+    META_PAGE_TOKEN may be a Page token or the token of a system user (or person) who manages the Page. The second
+    kind is exchanged for the Page's token here. When it manages several Pages, META_PAGE_ID says which one.
+    """
+    fields = "id,name,instagram_business_account{id,username}"
+    try:
+        page = _call("GET", "me", token, params={"fields": fields})
+        return page, page.get("instagram_business_account"), token
+    except MetaError as error:
+        if error.temporary or error.code == 190:  # 190: the token itself is no good
+            raise
+    pages = _call("GET", "me/accounts", token, params={"fields": f"{fields},access_token", "limit": 100}).get("data", [])
+    wanted = os.environ.get("META_PAGE_ID", "").strip()
+    if wanted:
+        pages = [page for page in pages if page["id"] == wanted]
+    if len(pages) != 1:
+        raise MetaError(f"The token gives access to {len(pages)} matching Pages, and exactly 1 is needed. "
+                        "Assign the Page to it, or set META_PAGE_ID.")
+    page = pages[0]
+    if not page.get("access_token"):
+        raise MetaError(f"The token can see {page['name']} but isn't allowed to act as the Page.")
+    page_token_ = page.pop("access_token")
+    print(f"::add-mask::{page_token_}")  # keeps it out of GitHub's public logs, like a secret
+    return page, page.get("instagram_business_account"), page_token_
 
 
 def _confirm(look, tries=3, wait=20):
@@ -125,7 +148,7 @@ def _wait(check, minutes, every, what):
 # ---- Facebook Page
 
 def _find_on_page(token, page_id, caption):
-    for post in _call("GET", f"{page_id}/feed", token, params={"fields": "id,message", "limit": 10}).get("data", []):
+    for post in _call("GET", f"{page_id}/published_posts", token, params={"fields": "id,message", "limit": 10}).get("data", []):
         if _same(caption, post.get("message")):
             return post["id"]
     return None
@@ -241,8 +264,7 @@ def deliver(record, caption, *, image=None, image_url=None, video=None, video_ur
     record["errors"] = []
     unsure = record.setdefault("unsure", [])
     try:
-        token = page_token()
-        page, instagram = accounts(token)
+        page, instagram, token = accounts(page_token())
     except MetaError as error:
         record["errors"].append(f"Meta connection: {error}")
         return False

@@ -49,7 +49,7 @@ class FakeMeta:
     def step(method, path, data):
         last = path.split("?")[0].split("/")[-1]
         if method == "GET":
-            return {"me": "me", "feed": "feed", "media": "list", "C1": "container", "V1": "video"}.get(last, "link")
+            return {"me": "me", "published_posts": "feed", "accounts": "accounts", "media": "list", "C1": "container", "V1": "video"}.get(last, "link")
         if last == "video_reels":
             return "reel " + data["upload_phase"]
         return {"photos": "photo", "V1": "upload", "media": "create", "media_publish": "ig publish"}[last]
@@ -57,6 +57,8 @@ class FakeMeta:
     def act(self, step, path, data):
         if step == "me":
             return {"id": "P", "name": "Page", "instagram_business_account": {"id": "I", "username": "ig"}}
+        if step == "accounts":
+            return {"data": self.pages}
         if step == "photo":
             self.facebook.append(data["caption"])
             return {"id": "9", "post_id": "P_9"}
@@ -186,6 +188,31 @@ class News(Case):
         with mock.patch.object(requests, "post", side_effect=requests.ReadTimeout):
             self.assertFalse(publish.publish_next(self.dir))
         self.assertTrue(self.posts()[0]["published"])
+
+
+class SystemUser(Case):
+    PAGE = {"id": "P", "name": "Page", "access_token": TOKEN + "-page",
+            "instagram_business_account": {"id": "I", "username": "ig"}}
+    NOT_A_PAGE = {"error": {"message": "nonexisting field (instagram_business_account)", "code": 100}}
+
+    def test_uses_the_page_token(self):
+        self.meta.fail["me"], self.meta.pages = [Reply(self.NOT_A_PAGE, 400)], [dict(self.PAGE)]
+        page, instagram, token = meta.accounts(TOKEN)
+        self.assertEqual((page["id"], instagram["id"], token), ("P", "I", TOKEN + "-page"))
+        self.assertNotIn("access_token", page)
+
+    def test_several_pages_need_a_choice(self):
+        self.meta.pages = [dict(self.PAGE), {**self.PAGE, "id": "Q"}]
+        self.meta.fail["me"] = [Reply(self.NOT_A_PAGE, 400)] * 2
+        with self.assertRaises(meta.MetaError):
+            meta.accounts(TOKEN)
+        os.environ["META_PAGE_ID"] = "Q"
+        self.assertEqual(meta.accounts(TOKEN)[0]["id"], "Q")
+
+    def test_bad_token_is_said_plainly(self):
+        self.meta.fail["me"] = [Reply(NO, 400)]
+        with self.assertRaisesRegex(meta.MetaError, "190"):
+            meta.accounts(TOKEN)
 
 
 class Reels(Case):

@@ -51,7 +51,7 @@ def check(through_meta=False):
         print("Sent a sample post to the Make webhook.")
         notify.send_text("Sent a sample to Make. It should now show image_url, caption, headline and test.")
         return
-    page, instagram = meta.accounts(meta.page_token())
+    page, instagram, _ = meta.accounts(meta.page_token())
     print(f"Facebook Page: {page['name']} ({page['id']})")
     print(f"Instagram: @{instagram['username']}" if instagram else "Instagram: none linked to this Page")
     notify.send_text(f"Meta connection works. Page: {page['name']}. "
