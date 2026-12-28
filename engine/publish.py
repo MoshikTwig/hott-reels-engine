@@ -7,6 +7,7 @@ Two ways, chosen by the repository variable PUBLISH_VIA:
   Each post gets its real link, and one that fails stays in the queue for the next posting time.
 
 python -m engine.publish --queue out    # publish the next unpublished post from out/<today>-news/
+python -m engine.publish --queue out --due   # the same, but only when a post is due (see engine/tick.py)
 python -m engine.publish --check        # only test the connection, post nothing
 python -m engine.publish --check-meta   # the same for Meta, also while Make still does the posting
 """
@@ -19,7 +20,7 @@ from pathlib import Path
 
 import requests
 
-from engine import make, meta, notify
+from engine import make, meta, notify, tick
 
 
 MAX_TRIES = 3  # posting times a failing post gets before it is given up
@@ -77,6 +78,24 @@ def publish_next(queue_dir):
     return ok
 
 
+def publish_due(queue_dir, now=None):
+    """Publish the post that is due now, if any. Two wakes close together never send a post before its time."""
+    now = now or dt.datetime.now(dt.UTC)
+    days = {"today": now, "yesterday": now - dt.timedelta(days=1)}
+    files = {name: queue_dir / f"{day:%Y-%m-%d}-news" / "posts.json" for name, day in days.items()}
+    batches = {name: json.loads(file.read_text()) if file.exists() else None for name, file in files.items()}
+    batch, due = tick.due_posts(now, batches["today"], batches["yesterday"])
+    if not due:
+        print("No post is due right now.")
+        return True
+    posts = batches[batch]
+    retried = bool(posts[due[0]].get("tries"))
+    ok = _publish_one(files[batch], posts, due[0])
+    if retried and len(due) > 1:
+        ok = _publish_one(files[batch], posts, due[1]) and ok
+    return ok
+
+
 def _publish_one(posts_file, posts, index):
     post = posts[index]
     image = posts_file.parent / Path(post["image"]).name
@@ -111,7 +130,7 @@ def _finish(posts_file, posts, index, done):
     else:
         lines = [label, *meta.report(post)]
     if not post.get("published"):
-        lines.append("What is missing will be tried again at the next posting time today.")
+        lines.append("What is missing will be tried again at the next posting time.")
     elif not done:
         lines.append(f"Given up after {post['tries']} tries.")
     print("\n".join(lines))
@@ -122,12 +141,13 @@ def _finish(posts_file, posts, index, done):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--queue", type=Path, default=Path("out"), help="Folder that holds <date>-news/")
+    parser.add_argument("--due", action="store_true", help="Only publish when a post is due at this hour")
     parser.add_argument("--check", action="store_true", help="Only test the connection, post nothing")
     parser.add_argument("--check-meta", action="store_true", help="Only test the Meta connection, post nothing")
     args = parser.parse_args()
     if args.check or args.check_meta:
         check(args.check_meta)
-    elif not publish_next(args.queue):
+    elif not (publish_due if args.due else publish_next)(args.queue):
         raise SystemExit(1)
 
 

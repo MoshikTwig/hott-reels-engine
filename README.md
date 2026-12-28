@@ -10,7 +10,7 @@ Makes a branded, original 30 to 40 second vertical Reel every day, for free:
 
 ## Daily news posts
 
-Every day at 05:00 UTC, `.github/workflows/news-posts.yml` reads the feeds, picks the 3 stories fans will care about most, and makes a finished post for each:
+Every day just after 10:00 Israel time, when Gemini's free daily quota starts over, `.github/workflows/news-posts.yml` reads the feeds, picks the 3 stories fans will care about most, and makes a finished post for each:
 
 - A branded 1080x1350 image: the article's own main photo, a big headline with the wrestler's name in gold, a BREAKING / REPORT / RUMOR tag and the logo. Stories without a usable photo are skipped.
 - One caption for Facebook and Instagram: a capitals headline, the facts (rumors labeled), a question for the comments and hashtags starting with `#HeadOfTheTableTalk`. No source names or links to other websites, since Facebook shows posts that send people away to fewer people.
@@ -27,7 +27,7 @@ The images and captions arrive in Telegram ready to post.
 
 ### Automatic posting
 
-The posts go live by themselves at 07:00, 11:00, 15:00 and 19:00 Israel time, and Telegram gets a message for each. The repository variable `PUBLISH_VIA` chooses how:
+The news posts go live by themselves at 11:00, 15:00 and 19:00 Israel time and the Table Debate post at 07:00 the next morning, and Telegram gets a message for each. The repository variable `PUBLISH_VIA` chooses how:
 
 - `make` (or not set): through the Make.com scenario.
 - `meta`: straight to Facebook and Instagram through Meta's Graph API, with the `META_PAGE_TOKEN` secret (the token of a system user who manages the Page, or a Page token; `META_PAGE_ID` picks the Page when it manages several). Telegram gets the link of each live post. A post that fails is tried again in the same run and at the next posting times (3 in all), and a place that already has the post is never sent it twice. Approved Reels work the same way.
