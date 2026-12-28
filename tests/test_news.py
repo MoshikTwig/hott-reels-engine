@@ -36,6 +36,8 @@ def post(story, caption, headline="BIG NIGHT AT MSG", highlight="", tag="BREAKIN
 
 CODY_WRONG = post(CODY, "🩸 CODY ROSES BUSTED OPEN 🩸\n\nCody missed a dive off the cage.\n\nToo risky?",
                   "CODY ROSES BUSTED OPEN", "CODY ROSES")
+CODY_RIGHT = {k: v.replace("ROSES", "RHODES") if isinstance(v, str) else v for k, v in CODY_WRONG.items()}
+CODY_FIX = {"item": 0, "verdict": "fix", **{k: CODY_RIGHT[k] for k in ("caption", "image_headline", "highlight")}}
 KELANI_WRONG = "🚨 TITLE CHANGE AT MSG 🚨\n\nKelani Jordan beat the champion Liv Morgan!\n\nDid you see it coming?"
 KELANI_RIGHT = "🚨 KELANI JORDAN SHOCKS MSG 🚨\n\nJordan beat Liv Morgan by disqualification.\n\nRematch?" + TAGS
 
@@ -56,11 +58,24 @@ class Quiet(unittest.TestCase):
 
 class FactCheck(Quiet):
     def test_cody_roses_becomes_cody_rhodes_everywhere(self):
-        for answer in ([{"item": 0, "verdict": "ok"}], SystemExit("busy")):
-            done, = self.check([CODY_WRONG], answer)
-            self.assertIn("CODY RHODES BUSTED OPEN", done["caption"])
-            self.assertEqual((done["image_headline"], done["highlight"]), ("CODY RHODES BUSTED OPEN", "CODY RHODES"))
-            self.assertNotIn("ROSES", json.dumps(done))
+        done, = self.check([CODY_WRONG], [CODY_FIX], [{"item": 0, "verdict": "ok"}])
+        self.assertIn("CODY RHODES BUSTED OPEN", done["caption"])
+        self.assertEqual((done["image_headline"], done["highlight"]), ("CODY RHODES BUSTED OPEN", "CODY RHODES"))
+        self.assertNotIn("ROSES", json.dumps(done))
+        self.assertIn('\\"ROSES\\" in the caption may be a misspelling of the name RHODES', self.ask.call_args_list[0].args[0])
+
+    def test_cody_roses_is_dropped_when_the_model_cannot_tell(self):
+        self.assertEqual(self.check([CODY_WRONG], SystemExit("busy")), [])
+
+    def test_a_verb_after_a_name_in_a_headline_stays(self):
+        for headline in ("CODY HOLDS THE GOLD", "Cody Rides Again"):
+            holds = {**CODY_RIGHT, "image_headline": headline}
+            self.assertEqual(self.check([holds], [{"item": 0, "verdict": "ok"}])[0]["image_headline"], headline)
+
+    def test_misspelled_name_in_a_sentence_is_corrected_without_the_model(self):
+        wrong = {**CODY_RIGHT, "caption": CODY_RIGHT["caption"].replace("Cody missed", "Cody Roses missed")}
+        done, = self.check([wrong], SystemExit("busy"))
+        self.assertIn("Cody Rhodes missed", done["caption"])
 
     def test_name_in_hashtag_and_possessive(self):
         self.assertEqual(factcheck.fix_names("Cody Roses's night #CodyRoses", CODY), "Cody Rhodes's night #CodyRhodes")
@@ -71,6 +86,14 @@ class FactCheck(Quiet):
         for text in ("CODY RHODES' NIGHT", "Cody attempts a dive", "The World Champion spoke", "The World Champions",
                      "Royal Rumbles of old", "Jey Uso and Jeff Hardy", "#RoyalRumble2027 #CodyRhodes #WWE", ""):
             self.assertEqual(factcheck.fix_names(text, story), text)
+
+    def test_ordinary_words_are_not_names(self):
+        story = {**CODY, "article": "As noted, see Cody Rhodes Set For Big Title Defense At WWE Royal Rumble for more. "
+                                    "On Saturday Baron Corbin spoke about his Title Defense plans."}
+        for text in ("Cody holds the title defends it", "BIG TITLE DEFENDED AT RUMBLE", "His title defenders"):
+            self.assertEqual(factcheck.fix_names(text, {**story, "article": story["article"].split(" On ")[0]}), text)
+        self.assertEqual(factcheck.fix_names("Cody holds the title defends it", story), "Cody holds the title defends it")
+        self.assertEqual(factcheck.fix_names("Baron Corbyn spoke", story), "Baron Corbin spoke")
 
     def test_title_change_nobody_reported_is_dropped_without_the_model(self):
         for story in (KELANI_CUT, KELANI_FULL):
@@ -106,7 +129,7 @@ class FactCheck(Quiet):
 
     def test_model_can_drop_one_and_the_order_stays(self):
         good = post(KELANI_FULL, KELANI_RIGHT.removesuffix(TAGS))
-        done = self.check([CODY_WRONG, good, good], [{"item": 1, "verdict": "drop"}])
+        done = self.check([CODY_RIGHT, good, good], [{"item": 1, "verdict": "drop"}])
         self.assertEqual([p["story"]["link"] for p in done], [CODY["link"], KELANI_FULL["link"]])
 
     def test_title_change_the_story_reports_is_fine(self):
@@ -128,8 +151,8 @@ class FactCheck(Quiet):
     def test_a_broken_check_never_stops_the_run(self):
         broken = {**CODY_WRONG, "caption": None}
         for answer in (KeyError("x"), requests.ConnectionError(), [None, {"item": "0"}, {"verdict": "ok"}]):
-            self.assertEqual(len(self.check([CODY_WRONG], answer)), 1)
-        done = self.check([broken, CODY_WRONG], [])
+            self.assertEqual(len(self.check([CODY_RIGHT], answer)), 1)
+        done = self.check([broken, CODY_RIGHT], [])
         self.assertEqual([p["highlight"] for p in done], ["CODY RHODES"])
         self.assertEqual(self.check([]), [])
 
@@ -212,7 +235,8 @@ class DailyRun(Quiet):
 
     def test_both_errors_of_28_december(self):
         answer = {"posts": [self.written(0, CODY_WRONG), self.written(1, post(KELANI_FULL, KELANI_WRONG))]}
-        saved = self.run_news(answer, SystemExit("busy"))
+        saved = self.run_news(answer, {"checks": [CODY_FIX, {"item": 1, "verdict": "ok"}]},
+                              {"checks": [{"item": 0, "verdict": "ok"}]})
         self.assertEqual(len(saved), 1)
         self.assertIn("CODY RHODES", saved[0]["caption"])
         prompt = self.ask.call_args_list[0].args[0]
@@ -227,7 +251,7 @@ class DailyRun(Quiet):
 
     def test_second_batch_when_every_post_was_dropped(self):
         saved = self.run_news({"posts": [self.written(1, post(KELANI_FULL, KELANI_WRONG))]}, SystemExit("busy"),
-                              {"posts": [self.written(0, CODY_WRONG)]}, SystemExit("busy"))
+                              {"posts": [self.written(0, CODY_RIGHT)]}, SystemExit("busy"))
         self.assertEqual(saved[0]["story"]["link"], CODY["link"])
 
 
