@@ -231,7 +231,8 @@ class WebPhotoPicker:
         self.story = story or {}
         self.cache = {}
         self.used_urls, self.used_hashes = set(), set()
-        self.used_ids, self.used_batches = set(), set()
+        # A hand-corrected script can name photos to leave out ("avoid" in its story).
+        self.used_ids, self.used_batches = {picture_id(url) for url in self.story.get("avoid") or []}, set()
         self.shown = []  # (fingerprint, main face) of every photo picked, to keep out near copies
         self.extra = {}  # name -> how many extra searches were tried
         self.last = None

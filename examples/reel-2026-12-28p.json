@@ -1,0 +1,63 @@
+{
+  "main_person": "Sami Callihan",
+  "title": "Sami Callihan reportedly working backstage in AEW",
+  "segments": [
+    {
+      "voice": "Sami Callihan is reportedly working backstage in All Elite Wrestling.",
+      "screen": "REPORT: SAMI CALLIHAN BACKSTAGE IN AEW",
+      "pointer": true,
+      "image": "Sami Callihan | wrestling gear",
+      "shots": [
+        "Sami Callihan | portrait"
+      ]
+    },
+    {
+      "voice": "According to the report, the former TNA World Champion is there on a permanent basis.",
+      "style": "report",
+      "headline": "Sami Callihan Working Behind The Scenes In AEW",
+      "highlight": "Sami Callihan",
+      "tag": "REPORT",
+      "image": "Sami Callihan | smiling",
+      "shots": [
+        "Sami Callihan | backstage"
+      ],
+      "pointer": false
+    },
+    {
+      "voice": "He has actually been with the company for several months now.",
+      "stamp": "REPORTEDLY",
+      "image": "Sami Callihan | intense look",
+      "shots": [
+        "Sami Callihan | talking"
+      ],
+      "pointer": false
+    },
+    {
+      "voice": "Callihan was let go by TNA Wrestling earlier this year after transitioning into a backstage role.",
+      "image": "Sami Callihan | TNA era",
+      "shots": [
+        "Sami Callihan | posing"
+      ],
+      "pointer": false
+    },
+    {
+      "voice": "Will he be a great producer? Comment one or two.",
+      "screen": "GREAT PRODUCER? 1 OR 2",
+      "vote": [
+        "Yes",
+        "No"
+      ],
+      "pointer": false
+    }
+  ],
+  "caption": "SAMI CALLIHAN IS REPORTEDLY WORKING BACKSTAGE IN AEW\n\nThe former TNA World Champion is said to be there on a permanent basis, months after TNA let him go.\n\nWill he be a great producer? Comment 1 for Yes, 2 for No.\n\n#HeadOfTheTableTalk #SamiCallihan #AEW #ProWrestling #WrestlingNews",
+  "story": {
+    "title": "Backstage News On Sami Callihan Joining AEW Following TNA Departure",
+    "summary": "Sami Callihan is reportedly working behind the scenes in All Elite Wrestling on a permanent basis, and has been with the company for several months. TNA let him go earlier this year after he moved into a backstage role.",
+    "link": "https://wrestlingheadlines.com/backstage-news-on-sami-callihan-joining-aew-following-tna-departure/",
+    "source": "Wrestling Headlines",
+    "avoid": [
+      "https://www.postwrestling.com/wp-content/uploads/2023/09/Sami-Callihan-e1696924009923.jpg"
+    ]
+  }
+}
