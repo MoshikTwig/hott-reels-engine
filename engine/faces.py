@@ -155,7 +155,10 @@ def reference(name):
                 continue
             from engine.webphotos import names_person  # here, because webphotos imports this module
             wiki = [(info.get(key) or {}).get("source") for key in ("originalimage", "thumbnail")]
-            named = [s for s in wiki if s and names_person(unquote(s).replace("_", " "), name)]
+            # A ring name like "MJF" can have its photo under the full name, which the page's first lines give.
+            full = re.match(r"[^(,]+", info.get("extract", "")).group(0) if info.get("extract") else ""
+            named = [s for s in wiki if s and any(names_person(unquote(s).replace("_", " "), n)
+                                                  for n in (name, info.get("title", "").partition(" (")[0], full))]
             if any(wiki) and not named:
                 print(f"Wikipedia's photo for {name} isn't named after them, not used: {wiki[0] or wiki[1]}"[:160])
             sources = list(named)

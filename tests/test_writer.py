@@ -108,9 +108,9 @@ class WriterTest(unittest.TestCase):
             webphotos.news_sites("Liv Morgan")
         self.assertEqual(get.call_count, len(webphotos.WP_SITES))
 
-    def reference_from(self, photo):
+    def reference_from(self, photo, name="Liv Morgan", extract=""):
         """The file the reference face is read from, when Wikipedia leads with `photo` and Commons search is down."""
-        page = {"type": "standard", "description": "wrestler", "originalimage": {"source": photo}}
+        page = {"type": "standard", "description": "wrestler", "extract": extract, "originalimage": {"source": photo}}
         listed = {"query": {"pages": {"1": {"index": 0, "title": "File:Liv Morgan 2024.jpg", "imageinfo": [
             {"thumburl": "https://x/Liv_Morgan_2024.jpg", "width": 900, "height": 900}]}}}}
 
@@ -122,11 +122,15 @@ class WriterTest(unittest.TestCase):
         faces._references.clear()
         with mock.patch.object(faces.requests, "get", get), mock.patch.object(faces, "available", return_value=True), \
                 mock.patch.object(faces, "_one_face", side_effect=lambda source, strict: source):
-            return faces.reference("Liv Morgan")
+            return faces.reference(name)
 
     def test_a_wikipedia_photo_of_something_else_is_not_the_reference(self):
         self.assertEqual(self.reference_from("https://x/Wrestling_-_Sikeston%2C_MO_1938.jpg"), "https://x/Liv_Morgan_2024.jpg")
         self.assertEqual(self.reference_from("https://x/Liv_Morgan%2C_2025.jpg"), "https://x/Liv_Morgan%2C_2025.jpg")
+
+    def test_a_photo_under_the_full_name_counts(self):
+        photo = "https://x/Maxwell_Jacob_Friedman%2C_2024.jpg"
+        self.assertEqual(self.reference_from(photo, "MJF", "Maxwell Jacob Friedman (born 1996), known as MJF, is"), photo)
 
     def test_the_hook_shows_the_person_the_reel_is_about(self):
         class Picker:
