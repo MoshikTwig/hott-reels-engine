@@ -52,7 +52,9 @@ Rules:
 - Exactly one segment (usually 2 or 3) is the key report, with "style": "report", a "headline" of 5 to 10 words
   that states the key fact, "highlight" (the 1 to 3 words to color gold, usually a name) and "tag"
   (REPORT, CONFIRMED or RUMOR).
-- Other middle segments have no "screen". Use "stamp": "REPORTEDLY" on one that is only reported, else null.
+- Every voice line tells something new. Never say the hook again in other words in a later segment.
+- Other middle segments have no "screen". Use "stamp": "REPORTEDLY" on one that is only reported, else null. What the
+  person said themselves, in an interview or a post, is not "REPORTEDLY".
 - Every segment except the last has "image": the photo it needs, written "Ring Name | a few words of context",
   for example "Roman Reigns | entrance" or "CM Punk | promo". The name must be the real person the line is
   about, exactly as fans know them. Also give "shots": 1 or 2 more photos in the same format, so the picture changes
@@ -61,7 +63,8 @@ Rules:
 - The last segment is a question to the viewer with two sides. Its "screen" is that question in capitals
   (3 to 7 words), and "vote" is two short answers of 1 or 2 words each, without numbers. Its voice is at most
   12 words: the question, then "Comment one or two." No "image".
-- "caption": a capitals headline, 1 or 2 short sentences of facts, "Comment 1 or 2" with what each means, then 4 or
+- "caption": a capitals headline as certain as the story ("could" stays "could", never "set to"), 1 or 2 short
+  sentences of facts, the question of the last segment, "Comment 1 or 2" with what each means, then 4 or
   5 hashtags; the first is exactly #HeadOfTheTableTalk. No links, no website names.
 - "main_person": the ring name of the one wrestler the video is about.
 Return only JSON:

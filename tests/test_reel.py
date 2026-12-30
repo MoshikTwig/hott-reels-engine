@@ -164,6 +164,71 @@ class ScriptCheck(Quiet):
             self.assertEqual(self.check(LIV_RIGHT, LIV)[0], LIV_RIGHT)
 
 
+OMEGA = {"title": "Kenny Omega Says He Has Sent Feelers To WWE About Working With AEW", "link": "x", "source": "Example",
+         "summary": "Kenny Omega tried for years to get WWE to work with AEW, even on a charity event."}
+OMEGA_REEL = {"main_person": "Kenny Omega", "title": "KENNY OMEGA ON WWE", "segments": [
+    {"voice": "Kenny Omega has tried for years to send out feelers to WWE about AEW.", "screen": "OMEGA ON WWE"},
+    {"voice": "Omega admitted he tried for years to send out feelers to WWE.", "stamp": "REPORTEDLY"},
+    {"voice": "Even a charity event would be enough for him."},
+    {"voice": "Would you want to see AEW versus WWE?"},
+    {"voice": "Comment one or two.", "screen": "1 FOR YES, 2 FOR NO"},
+], "caption": "KENNY OMEGA OPENS UP\n\nHe wants to work with WWE.\n\nComment 1 for Yes, 2 for No.\n\n#HeadOfTheTableTalk #AEW"}
+
+
+class Wording(Quiet):
+    def test_a_line_said_twice_is_rewritten_or_the_script_is_not_used(self):
+        self.assertEqual(factcheck.repeated_lines(OMEGA_REEL), [(1, 2)])
+        self.assertIsNone(self.check(OMEGA_REEL, OMEGA, OK)[0])
+        self.assertIn("2.voice says the same as 1.voice", self.ask.call_args.args[0])
+        fix = {"verdict": "fix", "texts": {"2.voice": "He says he always wanted to extend the olive branch."}}
+        self.assertIsNotNone(self.check(OMEGA_REEL, OMEGA, fix, OK)[0])
+        # A correction of something else must not bring in a line that was already said.
+        good = copy.deepcopy(OMEGA_REEL)
+        good["segments"][1]["voice"] = "He says he always wanted to extend the olive branch."
+        fix = {"verdict": "fix", "texts": {"2.voice": OMEGA_REEL["segments"][1]["voice"]}}
+        self.assertIsNone(self.check(good, OMEGA, fix, OK)[0])
+        self.assertEqual(factcheck.repeated_lines(LIV_RIGHT), [])
+
+    def test_the_question_is_on_the_last_screen_and_in_the_caption(self):
+        done = factcheck.tidy_script(copy.deepcopy(OMEGA_REEL))
+        self.assertEqual(len(done["segments"]), 4)
+        last = done["segments"][-1]
+        self.assertEqual(last["voice"], "Would you want to see AEW versus WWE? Comment one or two.")
+        self.assertEqual(last["screen"], "WOULD YOU WANT TO SEE AEW VERSUS WWE?")
+        self.assertEqual([v.lower() for v in last["vote"]], ["yes", "no"])
+        self.assertIn("\n\nWould you want to see AEW versus WWE? Comment 1 for Yes, 2 for No.\n\n#", done["caption"])
+        self.assertEqual(factcheck.tidy_script(copy.deepcopy(done)), done)
+        silent = copy.deepcopy(LIV_RIGHT)
+        silent["segments"][-1].update(voice="Comment one or two.", screen="YOUR CALL")
+        self.assertIn("The last segment asks the fans no question.", factcheck.script_problems(silent, LIV))
+
+    def test_own_words_are_not_stamped_reportedly(self):
+        for voice, stamp in (("Omega admitted he tried for years.", None),
+                             ("Kenny Omega has also said he understands it.", None),
+                             ("Omega reportedly said no.", "REPORTEDLY"),
+                             ("Sources say Omega said no.", "REPORTEDLY"),
+                             ("Dave Meltzer said Omega is leaving.", "REPORTEDLY"),
+                             ("AEW could offer Omega a new deal.", "REPORTEDLY")):
+            one = copy.deepcopy(OMEGA_REEL)
+            one["segments"][1]["voice"] = voice
+            self.assertEqual(factcheck.tidy_script(one)["segments"][1]["stamp"], stamp, voice)
+
+    def test_a_headline_is_no_more_certain_than_the_story(self):
+        story = {"title": "Bayley Possibly Setting Contract Record", "link": "x", "source": "Example",
+                 "summary": "Bayley could be in line for one of the most lucrative contracts in wrestling."}
+        told = script("Bayley", "Bayley could make history", "Bayley could get a huge contract.",
+                      "BAYLEY SET TO SECURE A NEW CONTRACT\n\nBayley could get a huge deal.")
+        self.assertIsNone(self.check(told, story, OK)[0])
+        self.assertIn('caption says \\"SET TO\\"', self.ask.call_args.args[0])
+        right = told["caption"].replace("SET TO", "COULD")
+        self.assertIsNotNone(self.check(told, story, {"verdict": "fix", "texts": {"caption": right}}, OK)[0])
+        # The story uses the same words somewhere: the model decides, and without it the script is not used.
+        said = {**story, "article": "Bayley is set to appear on Raw. She could get a new contract."}
+        self.assertIsNotNone(self.check(told, said, OK)[0])
+        self.assertIsNone(self.check(told, said, SystemExit("busy"))[0])
+        self.assertEqual(factcheck.too_certain(told, {**story, "title": "Bayley Signs New Contract"}), {})
+
+
 class DailyReel(Quiet):
     def make(self, *answers, article=ARTICLE):
         """The whole run with the model's answers given and the video faked; returns the files it left."""

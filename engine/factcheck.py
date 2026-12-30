@@ -194,6 +194,71 @@ def broken_promise(script, story):
     return [] if backed else promises
 
 
+# Words that say a thing is settled, and words that say it is still open.
+SETTLED = re.compile(r"\b(?:(?:all )?set to|about to|going to|poised to|bound to|guaranteed|officially|official|"
+                     r"confirm(?:s|ed)|done deal|seals?|sealed|secure[sd])\b", re.I)
+OPEN = re.compile(r"\b(?:could|may|might|would|possibl[ey]|potential(?:ly)?|reported(?:ly)?|rumou?r(?:s|ed)?|expected|"
+                  r"believed|likely|in line for|in talks|considering|if)\b|\?", re.I)
+# "Kenny Omega said", "Omega has admitted": the person's own words, which are no report.
+SAID = r"(?:has |had |also |later |then |recently |just )*(?:said|says|admit(?:s|ted)|reveal(?:s|ed)|explain(?:s|ed)|" \
+       r"share[sd]|told|tells|claim(?:s|ed)|describe[sd]|recall(?:s|ed)|call(?:s|ed))\b"
+SECOND_HAND = re.compile(r"\b(?:reported(?:ly)?|reports?|sources?|rumou?r(?:s|ed)?|believed|allegedly)\b", re.I)
+REPEATED = 0.75  # this share of a line's own words heard in an earlier line makes it the same line again
+SMALL_WORDS = set("a an the and or but of to in on at for from by with about as is are was were be been being has have "
+                  "had do does did he she it they his her its their him them that this these those who which what out up "
+                  "not no so also said says say admitted revealed shared told explained reportedly".split())
+VOTE_LINE = re.compile(r"\b1 (?:for|=) ([^,.;\n]+?),? (?:or |and )?2 (?:for|=) ([^,.;\n]+)", re.I)
+
+
+def repeated_lines(script):
+    """[(earlier, later)] numbers of the spoken lines that say the same thing twice."""
+    heard = [{_bare(w) for w in WORD.findall(s["voice"])} - SMALL_WORDS for s in script["segments"]]
+    return [(i + 1, j + 1) for j in range(len(heard)) for i in range(j)
+            if len(heard[i] & heard[j]) >= 4
+            and len(heard[i] & heard[j]) >= REPEATED * min(len(heard[i]), len(heard[j]))]
+
+
+def too_certain(script, story):
+    """{text name: the word} for the big texts that call a thing settled when the story's own title leaves it open."""
+    title, text = _source(story)
+    if not OPEN.search(title):
+        return {}
+    big = {name: where[key] for name, (where, key) in _slots(script).items()
+           if name == "title" or name.endswith((".screen", ".headline"))}
+    big["caption"] = script.get("caption", "").strip().split("\n")[0]  # its headline
+    return {name: SETTLED.search(line)[0] for name, line in big.items()
+            if SETTLED.search(line) and not OPEN.search(line)}
+
+
+def tidy_script(script):
+    """Put right what needs no judgement: the question to the fans is asked on the last screen and in the caption,
+    and what the main person said themselves isn't stamped REPORTEDLY."""
+    def question(text):
+        return next((s.strip() for s in reversed(_sentences(text or "")) if s.strip().endswith("?")), "")
+
+    segments = script["segments"]
+    last, before = segments[-1], segments[-2]
+    if not question(last["voice"]) and len(segments) > 3 and question(before["voice"]) == before["voice"].strip():
+        last["voice"] = f"{before['voice'].strip()} {last['voice'].strip()}"  # one closing screen, not two
+        segments.remove(before)
+    asked = question(last["voice"]) or question(last.get("screen"))
+    answers = VOTE_LINE.search(last.get("screen") or "") or VOTE_LINE.search(script.get("caption") or "")
+    if not last.get("vote") and answers and all(len(a.split()) <= 3 for a in answers.groups()):
+        last["vote"] = [a.strip() for a in answers.groups()]
+    if asked:
+        if not (last.get("screen") or "").strip() or VOTE_LINE.search(last["screen"]):
+            last["screen"] = asked.upper()
+        if "?" not in script.get("caption", ""):
+            script["caption"] = re.sub(r"\bComment (?=1\b|one\b)", lambda m: f"{asked} {m[0]}", script["caption"],
+                                       count=1, flags=re.I)
+    person = [re.escape(w) for w in WORD.findall(str(script.get("main_person") or ""))]
+    for segment in segments:
+        if person and segment.get("stamp") == "REPORTEDLY" and not SECOND_HAND.search(segment["voice"]) \
+                and re.search(rf"\b(?:{person[0]}|{person[-1]}) {SAID}", segment["voice"], re.I):
+            segment["stamp"] = None
+    return script
+
+
 CHECK_FACTS = """- Names: every person, show and place spelled exactly as in the story.
 - Results: who won, against whom and how. A win by disqualification or count-out must be called that.
 - Titles: a title change, a new champion or a title win only when the story says the title changed hands.
@@ -324,6 +389,10 @@ the words on the screen (screen, headline, highlight, tag, stamp, vote). Compare
 - A promise must be kept. "The real reason", "here's why" or "the truth about" is only right when the story itself
   states the reason and the video tells it. "She hasn't signed because talks continue" gives no reason. Otherwise the
   verdict is "fix", not "drop": in every text with the promise, say the news itself instead, naming the same person.
+- Headlines count too: when the story says something could or may happen, the title, the screens and the first line of
+  the caption say "could" or "may" as well, never "set to" or "will".
+- No voice line repeats an earlier one, also not after your corrections: a line that would only repeat becomes another
+  fact from the story.
 
 Answer with a verdict:
 - "ok": everything is supported by the story. Don't change anything for style.
@@ -385,9 +454,11 @@ def fix_script_names(script, story):
 
 
 def script_doubts(script, story):
-    """Words in the script that may be a misspelled name, for the model to decide, as in doubts()."""
+    """Words that may be a misspelled name or too certain, for the model to decide, as in doubts()."""
     return [f'"{where[key][start:end]}" in {slot} may be a misspelling of the name {name}. Correct it if it is.'
-            for slot, (where, key) in _slots(script).items() for start, end, name, _ in _slips(where[key], story)]
+            for slot, (where, key) in _slots(script).items() for start, end, name, _ in _slips(where[key], story)] + [
+        f'"{word}" in {name} may be more certain than the story. Correct it if it is.'
+        for name, word in too_certain(script, story).items()]
 
 
 def script_problems(script, story):
@@ -410,6 +481,14 @@ def script_problems(script, story):
     if promises:
         found.append(f"It promises a reason in {', '.join(promises)}, but no sentence of the story was given that states "
                      "one. Open with the news itself, without \"real reason\" or \"why\".")
+    found += [f"{later}.voice says the same as {earlier}.voice. Make {later}.voice another fact from the story."
+              for earlier, later in repeated_lines(script)]
+    source = " ".join(_source(story)).lower()
+    found += [f'{name} says "{word}", but the story leaves it open. Say it with the certainty of the story.'
+              for name, word in too_certain(script, story).items() if word.lower() not in source]
+    last = script["segments"][-1]
+    if "?" not in last["voice"] + str(last.get("screen") or ""):
+        found.append("The last segment asks the fans no question.")
     return list(dict.fromkeys(found))
 
 
@@ -452,7 +531,7 @@ def _corrected_script(script, story, texts):
     for segment in script["segments"]:
         if str(segment.get("highlight") or "").lower() not in str(segment.get("headline") or "").lower():
             segment["highlight"] = ""
-    return fix_script_names(writer.enforce_rules(script), story)
+    return tidy_script(fix_script_names(writer.enforce_rules(script), story))
 
 
 def _reason(answer):
@@ -465,7 +544,7 @@ def check_script(script, story, model):
     `story` is the one with the full article. A correction is not used when a second look objects. When the check
     itself breaks, the script goes on as it is: a Reel is never posted before someone approves it on Telegram."""
     try:
-        script = fix_script_names(copy.deepcopy(script), story)
+        script = tidy_script(fix_script_names(copy.deepcopy(script), story))
         answer = _ask_script(script, story, model)
         wrong = ""
         if answer.get("verdict") == "drop":
