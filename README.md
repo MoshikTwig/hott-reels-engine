@@ -24,6 +24,7 @@ The images and captions arrive in Telegram ready to post.
 - The posts are written from the full article (from the feed, or else the article's page), because feed summaries stop in the middle of a sentence. When it can't be read, the summary is used. The article text is only kept in memory: it is never saved in the queue.
 - `engine/factcheck.py` then checks every post against its story. Plain rules correct misspelled names and catch match results and title changes the story doesn't have, disqualification wins shown as normal wins, and copied sentences. After that Gemini compares each claim with the story and corrects it. A post that can't be made right is dropped and a spare takes its place, so some days may have fewer posts. If Gemini doesn't answer, the rules alone decide, and a post whose headline may hold a misspelled name is dropped.
 - The run's log shows each correction and each dropped post, in lines that start with `Fact check:`.
+- The daily Reel works the same way: its script is written from the full article, and its title, voice lines, screen texts, headlines, vote options and caption are checked before the video is made. A script that can't be corrected is written once more, and after that another story is used. It may only promise "the real reason" when the article states one: the writer has to hand over that sentence, and the check looks it up in the article. If the check itself breaks, the Reel still comes, and it only goes live after a tap on **Post it** in Telegram.
 
 ### Automatic posting
 

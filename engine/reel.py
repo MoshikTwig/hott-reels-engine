@@ -1,4 +1,4 @@
-"""The daily "The Real Reason" Reel: today's biggest story, explained in 30 seconds, sent to Telegram for a yes.
+"""The daily Reel: today's biggest story, explained in 30 seconds, sent to Telegram for a yes.
 
 python -m engine.reel                # pick today's story, write, render, send to Telegram with Post / Skip buttons
 python -m engine.reel --no-notify    # only make it, in out/<date>-reel/
@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 import yaml
 
-from engine import feeds, notify, run, trending, webphotos, writer
+from engine import articles, factcheck, feeds, news, notify, run, trending, webphotos, writer
 
 ROOT = Path(__file__).resolve().parent.parent
 NOT_PEOPLE = {"wwe", "aew", "tna", "roh", "nxt", "raw", "smackdown", "monday night raw", "friday night smackdown",
@@ -22,16 +22,16 @@ NOT_PEOPLE = {"wwe", "aew", "tna", "roh", "nxt", "raw", "smackdown", "monday nig
               "wwe universe", "wwe officials", "fans", "the fans", "crowd"}
 
 PROMPT = """You write short vertical videos for Head of the Table Talk, a wrestling news page on Facebook and Instagram.
-Format: THE REAL REASON. A 30-second explainer that answers the question behind today's story: why it happened,
-what is really going on. Pick the ONE story below that best fits that question and that fans will care about most. The story must have a
-real question to answer: why something happened, or didn't, or what is really behind it. A plain signing, result or
-announcement is not enough. Prefer stories about well-known wrestlers: the video needs many real photos of them.
+Format: a 30-second explainer of today's story: what happened, what is known about it, and why, when the story says why.
+Pick the ONE story below that fans will care about most. Prefer a story whose text really gives the reason for what
+happened: a plain signing, result or announcement is weaker. Prefer stories about well-known wrestlers: the video needs many real photos of them.
 Every photo must be of the person the line is about (never a parent standing in for their child).
 
 Rules:
 - English only. Punchy, easy to follow when heard once. A narrator reads every "voice" line.
 - Only use facts from the story given. Never invent names, dates, quotes, numbers or reasons. Summaries often stop
   mid-sentence with [...]: ignore that last cut-off sentence completely, never guess how it continues.
+{rules}
 - The report "headline" says exactly what was reported, with the same certainty (a "possible" reason stays
   "possible"), and it must not take sides in a dispute. Unconfirmed claims say "reportedly" or name who reported it.
 - Never name a website or a news outlet. A reporter's name is fine.
@@ -40,9 +40,15 @@ Rules:
   contracts, booking, absences, title changes and backstage reports.
 - If the story involves a wrestler's death or an injury, stay respectful and serious.
 - 5 or 6 segments, 70 to 90 words in total.
-- Segment 1 is the hook. Its voice starts with "This is the real reason" (or "Here's the real reason") and asks the
-  question. Its "screen" is the same question in 4 to 8 words, in capitals, starting with THE REAL REASON.
-  It has "pointer": true.
+- Segment 1 is the hook. It has "pointer": true, names the main person, and never promises more than the story gives:
+  - Only when the story itself states the reason: the voice may start with "Here's the real reason", the "screen" is
+    the same in 4 to 8 words, in capitals, starting with THE REAL REASON, and a later segment tells that reason.
+    Copy the sentence of the story that states it, word for word, into "reason_quote" (the only
+    place where a sentence is copied; nobody sees it).
+  - Otherwise "reason_quote" is "" and the hook is the news itself, its most surprising true fact, such as "Bayley still
+    has not signed a new WWE deal." Its "screen" is that fact in 4 to 8 words, in capitals. Then never say "real reason",
+    "here's why" or "the truth about" anywhere, also not in the title or the caption.
+  "It hasn't happened because it hasn't happened yet" or "because talks continue" is not a reason.
 - Exactly one segment (usually 2 or 3) is the key report, with "style": "report", a "headline" of 5 to 10 words
   that states the key fact, "highlight" (the 1 to 3 words to color gold, usually a name) and "tag"
   (REPORT, CONFIRMED or RUMOR).
@@ -59,7 +65,7 @@ Rules:
   5 hashtags; the first is exactly #HeadOfTheTableTalk. No links, no website names.
 - "main_person": the ring name of the one wrestler the video is about.
 Return only JSON:
-{{"story_index": 0, "main_person": "...", "title": "...", "segments": [{{"voice": "...", "screen": "...", "pointer": true, "image": "...",
+{{"story_index": 0, "main_person": "...", "title": "...", "reason_quote": "...", "segments": [{{"voice": "...", "screen": "...", "pointer": true, "image": "...",
 "shots": ["..."]}}, ...], "caption": "..."}}
 
 {stories}"""
@@ -82,16 +88,22 @@ def todays_stories(config):
                 return unique
     except (requests.RequestException, ValueError) as error:
         print(f"Could not read today's posts: {error}")
-    return feeds.fresh_stories(config["feeds"])
+    return feeds.fresh_stories(config["feeds"], full_text=True)
 
 
 HOT_NOTE = ("These stories are ordered from the most talked about right now to the least. Strongly prefer the first "
             "ones: pick a later one only when the first ones have no real question to answer.\n\n")
 
 
-def write_script(stories, model, hot=False):
-    material = (HOT_NOTE if hot else "") + writer.story_material(stories)
-    script = writer.ask_json(PROMPT.format(stories=material), model)
+REJECTED_NOTE = ("Your last script, about \"{title}\", was rejected by the fact check: {wrong}\nWrite a new one without that "
+                 "mistake, or pick another story.\n\n")
+
+
+def write_script(stories, model, hot=False, rejected=""):
+    """`rejected` is a REJECTED_NOTE about the script before this one. The story in the script never holds the
+    article: the script is saved on public branches."""
+    material = rejected + (HOT_NOTE if hot else "") + writer.story_material(stories)
+    script = writer.ask_json(PROMPT.format(rules=news.SOURCE_RULES, stories=material), model)
     if isinstance(script, list):  # the backup model sometimes wraps the answer in a list
         script = next((item for item in script if isinstance(item, dict)), {})
     if not isinstance(script, dict):
@@ -106,6 +118,7 @@ def write_script(stories, model, hot=False):
         raise writer.BadScript(f"only {len(segments)} segments")
     if not all(isinstance(segment, dict) and segment.get("voice") for segment in segments):
         raise writer.BadScript("a segment has nothing to say")
+    factcheck.fix_script_names(script, story)  # before the photos: a misspelled name finds none
     for segment in segments[1:]:
         segment["pointer"] = False
     last = segments[-1]
@@ -116,7 +129,7 @@ def write_script(stories, model, hot=False):
     else:
         last.pop("vote", None)
     # Photos only of people the story names; anything else (a show, a logo, a guess) becomes the main person.
-    story_text = f"{story['title']} {story.get('summary', '')}"
+    story_text = f"{story['title']} {story.get('summary', '')} {story.get('article', '')}"
     main = next((n for n in (str(seg.get("image") or "").partition("|")[0].strip() for seg in segments)
                  if n and webphotos.names_person(story_text, n)), None)
 
@@ -135,7 +148,7 @@ def write_script(stories, model, hot=False):
             segment["screen"] = ""
         segment["shots"] = [s for s in (segment.get("shots") or []) if isinstance(s, str)][:2]
     script = writer.enforce_rules(script)
-    script["story"] = story
+    script["story"] = {key: value for key, value in story.items() if key != "article"}
     body = script["caption"].replace("#HeadOfTheTableTalk", "").strip()
     if len(body) < 40:  # the model sometimes leaves the caption out: build one from the script itself
         vote = last.get("vote") or ["Yes", "No"]
@@ -295,14 +308,17 @@ def main():
                 print(f"Today's Reel was about: {used['title'] or used['link']}")
                 stories = [s for s in stories if s["link"] != used["link"]
                            and not (used["title"] and feeds.same_story(s["title"], used["title"]))]
-        for attempt in range(4):
+        articles.add_full_text(stories)
+        rejected, rejections = "", {}
+        for attempt in range(6):
             if not stories:
-                raise SystemExit("No story had enough photos for a Reel today.")
+                raise SystemExit("No story had enough photos and a script that passed the fact check today.")
             try:
-                script = write_script(stories, config["ai"]["model"], hot=args.afternoon)
+                script = write_script(stories, config["ai"]["model"], hot=args.afternoon, rejected=rejected)
             except writer.BadScript as error:
                 print(f"The script can't be used ({error}), asking again")
                 continue
+            rejected = ""
             person = script.get("main_person") or ""
             hook = script["segments"][0].get("voice", "")
             if not (well_known(person) and webphotos.names_person(hook, person)):
@@ -313,13 +329,24 @@ def main():
                 print(f"{script['story']['title']}: today already had a Reel about {person}, trying another story")
                 stories = [s for s in stories if s["link"] != script["story"]["link"]]
                 continue
+            link = script["story"]["link"]
+            story = next(s for s in stories if s["link"] == link)  # this one still has the article
+            checked, wrong = factcheck.check_script(script, story, config["ai"]["model"])
+            if checked is None:
+                rejected = REJECTED_NOTE.format(title=story["title"], wrong=wrong)
+                rejections[link] = rejections.get(link, 0) + 1
+                if rejections[link] == 2:  # one rewrite, then another story
+                    stories = [s for s in stories if s["link"] != link]
+                continue
+            script = checked
+            script.pop("reason_quote", None)  # a sentence of the article: only for the check, never saved
             found, distinct, own = find_photos(script, out_dir)
             print(f"{script['story']['title']}: {distinct} distinct photos, {own} of {person}")
             if distinct >= MIN_PHOTOS and own >= MIN_OWN_PHOTOS:
                 break
             stories = [s for s in stories if s["link"] != script["story"]["link"]]
         else:
-            raise SystemExit("No story had enough photos for a Reel today.")
+            raise SystemExit("No story had enough photos and a script that passed the fact check today.")
     reel = run.build(script, config, out_dir, photos=Prefetched(found))
     (out_dir / "status.json").write_text(json.dumps({"date": date, "title": script.get("title", ""),
                                                      "caption": script["caption"], "state": "waiting",
