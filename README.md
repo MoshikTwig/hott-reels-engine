@@ -32,7 +32,7 @@ The news posts go live by themselves at 11:00, 15:00 and 19:00 Israel time and t
 - `make` (or not set): through the Make.com scenario.
 - `meta`: straight to Facebook and Instagram through Meta's Graph API, with the `META_PAGE_TOKEN` secret (the token of a system user who manages the Page, or a Page token; `META_PAGE_ID` picks the Page when it manages several). Telegram gets the link of each live post. A post that fails is tried again in the same run and at the next posting times (3 in all), and a place that already has the post is never sent it twice. Approved Reels work the same way.
 
-To test the Meta connection without posting, also while Make does the posting: **Actions → Publish queued posts** with **check_meta** ticked. To go back to Make, set the variable to `make`.
+To test the Meta connection without posting, also while Make does the posting: **Actions → Publish queued posts** with **check_meta** ticked. To go back to Make, set the variable to `make`. Every evening at 20:00 Tick looks at the token by itself and warns on Telegram when it stopped working, lost a permission or runs out within 14 days.
 
 Run it by hand from **Actions → Daily news posts**. Tick **dry_run** to only make the posts, saved under the run's **Artifacts**.
 

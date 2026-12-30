@@ -10,6 +10,7 @@ python -m engine.publish --queue out    # publish the next unpublished post from
 python -m engine.publish --queue out --due   # the same, but only when a post is due (see engine/tick.py)
 python -m engine.publish --check        # only test the connection, post nothing
 python -m engine.publish --check-meta   # the same for Meta, also while Make still does the posting
+python -m engine.publish --watch-meta   # the daily look at the Meta token: only speaks up when something is wrong
 """
 
 import argparse
@@ -52,11 +53,26 @@ def check(through_meta=False):
         print("Sent a sample post to the Make webhook.")
         notify.send_text("Sent a sample to Make. It should now show image_url, caption, headline and test.")
         return
-    page, instagram, _ = meta.accounts(meta.page_token())
-    print(f"Facebook Page: {page['name']} ({page['id']})")
-    print(f"Instagram: @{instagram['username']}" if instagram else "Instagram: none linked to this Page")
-    notify.send_text(f"Meta connection works. Page: {page['name']}. "
-                     + (f"Instagram: @{instagram['username']}." if instagram else "No Instagram account is linked."))
+    problems, seen = meta.health()
+    print("\n".join([*problems, *seen]))
+    notify.send_text("\n".join(["Meta connection needs attention." if problems else "Meta connection checked.",
+                                *problems, *seen]))
+    if problems:
+        raise SystemExit(1)
+
+
+def watch_meta():
+    """Warn on Telegram when the Meta token stopped working or soon will. A failed run also gets GitHub's own email,
+    so the warning arrives when Telegram is down too."""
+    if not meta.direct():
+        print("Make does the posting, so the Meta token isn't watched.")
+        return
+    problems, seen = meta.health()
+    print("\n".join([*problems, *seen]))
+    if problems:
+        notify.send_text("\n".join(["Warning: posting to Facebook and Instagram is about to stop, or already did.",
+                                    *problems, "Fix: make a new token in Meta and save it as META_PAGE_TOKEN on GitHub."]))
+        raise SystemExit(1)
 
 
 def publish_next(queue_dir):
@@ -144,8 +160,11 @@ def main():
     parser.add_argument("--due", action="store_true", help="Only publish when a post is due at this hour")
     parser.add_argument("--check", action="store_true", help="Only test the connection, post nothing")
     parser.add_argument("--check-meta", action="store_true", help="Only test the Meta connection, post nothing")
+    parser.add_argument("--watch-meta", action="store_true", help="Warn when the Meta token stops working soon")
     args = parser.parse_args()
-    if args.check or args.check_meta:
+    if args.watch_meta:
+        watch_meta()
+    elif args.check or args.check_meta:
         check(args.check_meta)
     elif not (publish_due if args.due else publish_next)(args.queue):
         raise SystemExit(1)

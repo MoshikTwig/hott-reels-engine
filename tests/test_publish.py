@@ -4,6 +4,7 @@ import datetime as dt
 import json
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -52,13 +53,16 @@ class FakeMeta:
             return {"me": "me", "published_posts": "feed", "accounts": "accounts", "media": "list", "C1": "container", "V1": "video"}.get(last, "link")
         if last == "video_reels":
             return "reel " + data["upload_phase"]
-        return {"photos": "photo", "V1": "upload", "media": "create", "media_publish": "ig publish"}[last]
+        return {"photos": "photo", "debug_token": "debug", "V1": "upload", "media": "create", "media_publish": "ig publish"}[last]
 
     def act(self, step, path, data):
         if step == "me":
             return {"id": "P", "name": "Page", "instagram_business_account": {"id": "I", "username": "ig"}}
         if step == "accounts":
             return {"data": self.pages}
+        if step == "debug":
+            assert data["method"] == "get"
+            return {"data": self.token}
         if step == "photo":
             self.facebook.append(data["caption"])
             return {"id": "9", "post_id": "P_9"}
@@ -328,6 +332,41 @@ class Reels(Case):
             reelpost.post_now(self.dir, "2026-12-28")
         self.assertEqual((self.state()["state"], self.state()["make_result"]), ("sent to Make", "ok"))
         self.assertEqual(self.meta.calls, [])
+
+
+class TokenWatch(Case):
+    GOOD = {"is_valid": True, "expires_at": 0, "data_access_expires_at": 0, "scopes": [*meta.NEEDED, "pages_show_list"]}
+
+    def watch(self, token=None, **fail):
+        self.meta.token, self.meta.fail = {**self.GOOD, **(token or {})}, fail
+        self.told.clear()
+        with mock.patch.dict(os.environ, {"PUBLISH_VIA": "meta"}):
+            try:
+                publish.watch_meta()
+            except SystemExit:
+                return self.told[0]
+        self.assertEqual(self.told, [])
+        return ""
+
+    def test_quiet_while_all_is_well(self):
+        later = time.time() + 40 * 86400
+        for token in ({}, {"expires_at": later}, {"scopes": None}):
+            self.assertEqual(self.watch(token), "")
+
+    def test_warns_in_time(self):
+        self.assertIn("runs out in 5 days", self.watch({"expires_at": time.time() + 5.5 * 86400}))
+        self.assertIn("data access has run out", self.watch({"data_access_expires_at": time.time() - 100}))
+        self.assertIn("lost these permissions: instagram_basic", self.watch({"scopes": list(meta.NEEDED[:2] + meta.NEEDED[3:])}))
+        self.assertIn("no longer valid", self.watch({"is_valid": False}))
+        self.assertIn("Invalid token", self.watch(me=[Reply(NO, 400)]))
+
+    def test_a_hiccup_or_an_unanswered_detail_is_no_alarm(self):
+        self.assertEqual(self.watch(me=[Reply(BUSY, 400)] * 3), "")
+        self.assertEqual(self.watch(debug=[Reply(NO, 400)]), "")
+
+    def test_nothing_is_posted(self):
+        self.watch()
+        self.assertEqual(set(self.meta.calls), {"me", "debug"})
 
 
 class Telegram(unittest.TestCase):
