@@ -1,4 +1,4 @@
-"""The daily "The Real Reason" Reel: today's biggest story, explained in 30 seconds, sent to Telegram for a yes.
+"""The daily Reel: today's biggest story, explained in 30 seconds, sent to Telegram for a yes.
 
 python -m engine.reel                # pick today's story, write, render, send to Telegram with Post / Skip buttons
 python -m engine.reel --no-notify    # only make it, in out/<date>-reel/
@@ -22,10 +22,9 @@ NOT_PEOPLE = {"wwe", "aew", "tna", "roh", "nxt", "raw", "smackdown", "monday nig
               "wwe universe", "wwe officials", "fans", "the fans", "crowd"}
 
 PROMPT = """You write short vertical videos for Head of the Table Talk, a wrestling news page on Facebook and Instagram.
-Format: THE REAL REASON. A 30-second explainer that answers the question behind today's story: why it happened,
-what is really going on. Pick the ONE story below that best fits that question and that fans will care about most. The story must have a
-real question to answer: why something happened, or didn't, or what is really behind it. A plain signing, result or
-announcement is not enough. Prefer stories about well-known wrestlers: the video needs many real photos of them.
+Format: a 30-second explainer of today's story: what happened, what is known about it, and why, when the story says why.
+Pick the ONE story below that fans will care about most. Prefer a story whose text really gives the reason for what
+happened: a plain signing, result or announcement is weaker. Prefer stories about well-known wrestlers: the video needs many real photos of them.
 Every photo must be of the person the line is about (never a parent standing in for their child).
 
 Rules:
@@ -41,9 +40,15 @@ Rules:
   contracts, booking, absences, title changes and backstage reports.
 - If the story involves a wrestler's death or an injury, stay respectful and serious.
 - 5 or 6 segments, 70 to 90 words in total.
-- Segment 1 is the hook. Its voice starts with "This is the real reason" (or "Here's the real reason") and asks the
-  question. Its "screen" is the same question in 4 to 8 words, in capitals, starting with THE REAL REASON.
-  It has "pointer": true.
+- Segment 1 is the hook. It has "pointer": true, names the main person, and never promises more than the story gives:
+  - Only when the story itself states the reason: the voice may start with "Here's the real reason", the "screen" is
+    the same in 4 to 8 words, in capitals, starting with THE REAL REASON, and a later segment tells that reason.
+    Copy the sentence of the story that states it, word for word, into "reason_quote" (the only
+    place where a sentence is copied; nobody sees it).
+  - Otherwise "reason_quote" is "" and the hook is the news itself, its most surprising true fact, such as "Bayley still
+    has not signed a new WWE deal." Its "screen" is that fact in 4 to 8 words, in capitals. Then never say "real reason",
+    "here's why" or "the truth about" anywhere, also not in the title or the caption.
+  "It hasn't happened because it hasn't happened yet" or "because talks continue" is not a reason.
 - Exactly one segment (usually 2 or 3) is the key report, with "style": "report", a "headline" of 5 to 10 words
   that states the key fact, "highlight" (the 1 to 3 words to color gold, usually a name) and "tag"
   (REPORT, CONFIRMED or RUMOR).
@@ -60,7 +65,7 @@ Rules:
   5 hashtags; the first is exactly #HeadOfTheTableTalk. No links, no website names.
 - "main_person": the ring name of the one wrestler the video is about.
 Return only JSON:
-{{"story_index": 0, "main_person": "...", "title": "...", "segments": [{{"voice": "...", "screen": "...", "pointer": true, "image": "...",
+{{"story_index": 0, "main_person": "...", "title": "...", "reason_quote": "...", "segments": [{{"voice": "...", "screen": "...", "pointer": true, "image": "...",
 "shots": ["..."]}}, ...], "caption": "..."}}
 
 {stories}"""
@@ -334,6 +339,7 @@ def main():
                     stories = [s for s in stories if s["link"] != link]
                 continue
             script = checked
+            script.pop("reason_quote", None)  # a sentence of the article: only for the check, never saved
             found, distinct, own = find_photos(script, out_dir)
             print(f"{script['story']['title']}: {distinct} distinct photos, {own} of {person}")
             if distinct >= MIN_PHOTOS and own >= MIN_OWN_PHOTOS:

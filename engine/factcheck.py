@@ -166,6 +166,34 @@ def problems(post):
     return found
 
 
+# Words that promise the viewer an explanation, and words a sentence needs to really give one.
+PROMISE = re.compile(r"\b(?:real|true|actual) reasons?\b|\b(?:here['’]?s|here is|this is|that['’]?s) why\b|^\W*why\b"
+                     r"|\b(?:real )?truth (?:about|behind)\b|\bwhat(?:['’]?s| is)? really (?:happened|behind)\b", re.I)
+REASON = re.compile(r"\b(?:because|due to|owing to|reasons?|as a result|in order to|so that|caus(?:e|ed|es|ing)|led to|"
+                    r"stem(?:s|med|ming)|prompted|forced|decided|wanted|chose)\b", re.I)
+NO_REASON = re.compile(r"\b(?:no|not|unclear|unknown|without)\b[^.!?]{0,40}\b(?:reasons?|why|idea|known|clear)\b", re.I)
+
+
+def _plain(text):
+    return " ".join(w.lower().replace("’", "'") for w in WORD.findall(text))
+
+
+def broken_promise(script, story):
+    """The texts that promise "the real reason" when the story never gives one, else [].
+
+    The writer must back such a promise with the sentence of the story that states the reason ("reason_quote"). It has
+    to be in the story word for word and to give a reason, so the promise can't rest on something made up."""
+    question = f"{len(script['segments'])}."  # the closing question to the fans promises nothing
+    promises = [name for name, (where, key) in _slots(script).items() if not name.startswith(question)
+                and any(PROMISE.search(s) for s in _sentences(where[key]))]
+    quote = script.get("reason_quote")
+    quote = quote if isinstance(quote, str) else ""
+    source = " . ".join(_plain(part) for part in _source(story))
+    backed = len(quote.split()) >= 5 and f" {_plain(quote)} " in f" {source} " \
+        and REASON.search(quote) and not NO_REASON.search(quote)
+    return [] if backed else promises
+
+
 CHECK_FACTS = """- Names: every person, show and place spelled exactly as in the story.
 - Results: who won, against whom and how. A win by disqualification or count-out must be called that.
 - Titles: a title change, a new champion or a title win only when the story says the title changed hands.
@@ -293,6 +321,9 @@ short video written from it: its title and caption, and for each numbered segmen
 the words on the screen (screen, headline, highlight, tag, stamp, vote). Compare every claim in every text with the story:
 """ + CHECK_FACTS + """- A question can carry a claim too: "Why did he lose the title?" says that he lost it.
 - The reason the video gives must be the reason the story gives, with the same certainty.
+- A promise must be kept. "The real reason", "here's why" or "the truth about" is only right when the story itself
+  states the reason and the video tells it. "She hasn't signed because talks continue" gives no reason. Otherwise the
+  verdict is "fix", not "drop": in every text with the promise, say the news itself instead, naming the same person.
 
 Answer with a verdict:
 - "ok": everything is supported by the story. Don't change anything for style.
@@ -375,6 +406,10 @@ def script_problems(script, story):
     found = []
     for text in (told(video), told([n for n in slots if n == "caption"])):
         found += problems({"caption": text, "image_headline": "", "story": story})
+    promises = broken_promise(script, story)
+    if promises:
+        found.append(f"It promises a reason in {', '.join(promises)}, but no sentence of the story was given that states "
+                     "one. Open with the news itself, without \"real reason\" or \"why\".")
     return list(dict.fromkeys(found))
 
 

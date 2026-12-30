@@ -1,6 +1,6 @@
 name: Daily Reel
 
-# Makes "The Real Reason" Reel from today's top story and sends it to Telegram with Post / Skip buttons.
+# Makes the Reel about today's top story and sends it to Telegram with Post / Skip buttons.
 # Nothing is posted until the Post button is tapped (see reel-approval.yml).
 # The morning news run starts it when it finishes (GitHub's own timer hardly ever fires here); Tick is the backup.
 # The afternoon Reel (afternoon=true) is started by Tick when Make's clock wakes it at 15:00 Israel time; it waits

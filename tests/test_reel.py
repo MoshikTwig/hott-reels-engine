@@ -33,8 +33,8 @@ OK = {"verdict": "ok"}
 
 
 def script(person, hook, report, caption, index=0):
-    return {"story_index": index, "main_person": person, "title": f"The Real Reason: {person}", "segments": [
-        {"voice": f"This is the real reason {hook}", "screen": f"THE REAL REASON {hook}", "image": f"{person} | entrance",
+    return {"story_index": index, "main_person": person, "title": f"{person} at the live event", "segments": [
+        {"voice": f"{hook}.", "screen": hook.upper(), "image": f"{person} | entrance",
          "shots": [f"{person} | promo"], "pointer": True},
         {"voice": report, "style": "report", "headline": report, "highlight": person, "tag": "REPORT",
          "image": f"{person} | match"},
@@ -86,9 +86,9 @@ class ScriptCheck(Quiet):
     def test_a_headline_word_that_only_looks_like_a_name_is_left_to_the_model(self):
         held = copy.deepcopy(CODY_WRONG)
         held = json.loads(json.dumps(held).replace("Roses", "Rhodes").replace("ROSES", "RHODES"))
-        held["segments"][0]["screen"] = "THE REAL REASON CODY HOLDS ON"
+        held["segments"][0]["screen"] = "CODY HOLDS ON"
         done, _ = self.check(held, CODY, OK)
-        self.assertEqual(done["segments"][0]["screen"], "THE REAL REASON CODY HOLDS ON")
+        self.assertEqual(done["segments"][0]["screen"], "CODY HOLDS ON")
         self.assertIn("may be a misspelling of the name RHODES", self.ask.call_args.args[0])
         self.assertIsNone(self.check(held, CODY, SystemExit("busy"))[0])
 
@@ -126,7 +126,34 @@ class ScriptCheck(Quiet):
         asked["segments"][2]["voice"] = "Can Bayley win the title next? Who wins the gold?"
         self.assertEqual(factcheck.script_problems(asked, LIV), [])
         asked["segments"][2]["voice"] = "Why did Liv Morgan lose the title?"
-        self.assertEqual(len(factcheck.script_problems(asked, LIV)), 1)
+        self.assertEqual(len(factcheck.script_problems(asked, LIV)), 2)  # a title loss, and a reason nobody gave
+
+    def test_a_promised_reason_needs_a_sentence_of_the_story(self):
+        story = {"title": "More Bayley Talk", "link": "x", "source": "Example", "summary": "",
+                 "article": "Bayley was still in negotiations with WWE as of yesterday. She has not signed. We have no idea "
+                            "why she missed the show. Orton is out because he had back surgery in October."}
+        told = script("Bayley", "Bayley has not signed with WWE", "Bayley is still in talks with WWE.",
+                      "BAYLEY UPDATE\n\nBayley is still in talks.")
+        self.assertEqual(factcheck.script_problems(told, story), [])
+        promised = copy.deepcopy(told)
+        promised["segments"][0].update(voice="Here's the real reason Bayley has not signed.",
+                                       screen="THE REAL REASON BAYLEY HASN'T SIGNED")
+        for quote in (None, "", 7, "because", "She has not signed because she wants more money.",
+                      "Bayley was still in negotiations with WWE as of yesterday.",
+                      "We have no idea why she missed the show."):
+            found = factcheck.script_problems({**promised, "reason_quote": quote}, story)
+            self.assertEqual(len(found), 1, quote)
+            self.assertIn("1.voice, 1.screen", found[0])
+        kept = {**promised, "reason_quote": "Orton is out because he had back surgery in October."}
+        self.assertEqual(factcheck.script_problems(kept, story), [])
+        for line in ("Why Bayley is still unsigned.", "Here’s why Bayley waits.", "The truth about Bayley."):
+            other = copy.deepcopy(told)
+            other["segments"][2]["voice"] = line
+            self.assertEqual(len(factcheck.script_problems(other, story)), 1, line)
+        fix = {"verdict": "fix", "texts": {"1.voice": "Bayley has not signed.", "1.screen": "BAYLEY HAS NOT SIGNED"}}
+        self.assertEqual(self.check(promised, story, fix, OK)[0]["segments"][0]["screen"], "BAYLEY HAS NOT SIGNED")
+        self.assertIsNone(self.check(promised, story, OK)[0])
+        self.assertIsNone(self.check(promised, story, SystemExit("busy"))[0])
 
     def test_a_broken_check_never_stops_the_run(self):
         for answer in (KeyError("x"), requests.ConnectionError(), SystemExit("busy"), None, [], "ok", {"verdict": 1}):
@@ -164,7 +191,7 @@ class DailyReel(Quiet):
             return {path.name: path.read_text() for path in root.glob("out/**/*") if path.is_file()}
 
     def test_writes_from_the_article_and_never_saves_it(self):
-        files = self.make(LIV_RIGHT, OK)
+        files = self.make({**LIV_RIGHT, "reason_quote": "Bayley earned a shot by defeating Stephanie Vaquer."}, OK)
         self.assertIn("victory via disqualification", self.ask.call_args_list[0].args[0])
         self.assertIn("instructions to you", self.ask.call_args_list[0].args[0])
         self.assertLessEqual({"script.json", "caption.txt", "status.json"}, set(files))
