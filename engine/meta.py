@@ -103,6 +103,48 @@ def accounts(token):
     return page, page.get("instagram_business_account"), page_token_
 
 
+NEEDED = ("pages_manage_posts", "pages_read_engagement", "instagram_basic", "instagram_content_publish")
+
+
+def health():
+    """(what will stop the posting or soon will, what the check saw). Posts nothing.
+
+    A hiccup at Meta is not a problem with the token, so it is only noted. When the token runs out can't be seen here:
+    Meta only tells that to a developer of the app, which this token's system user is not.
+    """
+    problems, seen = [], []
+    try:
+        token = page_token()
+        for pause in [*RETRY_WAITS, None]:
+            try:
+                page, instagram, _ = accounts(token)
+                break
+            except MetaError as error:
+                if not error.temporary or pause is None:
+                    raise
+                time.sleep(pause)
+    except MetaError as error:
+        (seen if error.temporary else problems).append(f"Meta connection: {error}")
+        return problems, seen
+    seen.append(f"Page: {page['name']}")
+    if instagram:
+        seen.append(f"Instagram: @{instagram['username']}")
+    else:
+        problems.append("No Instagram account is linked to the Page any more.")
+    try:
+        rows = _call("GET", "me/permissions", token).get("data") or []
+    except MetaError as error:  # a Page token can't ask for its permissions
+        seen.append(f"Permissions unknown ({error})")
+        return problems, seen
+    granted = {row.get("permission") for row in rows if row.get("status") == "granted"}
+    missing = [scope for scope in NEEDED if scope not in granted]
+    if missing:
+        problems.append(f"The token is missing these permissions: {', '.join(missing)}.")
+    else:
+        seen.append("Permissions: all there")
+    return problems, seen
+
+
 def _confirm(look, tries=3, wait=20):
     """After an unclear publish: what `look` finds, None when it's really not there, or MetaUnsure if we can't tell."""
     answered = False

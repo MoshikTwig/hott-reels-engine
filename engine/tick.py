@@ -19,6 +19,7 @@ import requests
 SLOTS = [11, 15, 19]  # Israel time, for the news posts; matches publish.slots in config.yaml
 MORNING = 7  # Israel time, for the debate post written the day before
 START = 8  # from this hour the news run may be started; it waits until just after 10:00 by itself
+TOKEN_CHECK = 20  # an hour Make's clock wakes Tick, after the last post: leaves the night to fix the token
 ZONE = ZoneInfo("Asia/Jerusalem")
 
 
@@ -100,10 +101,11 @@ def main():
     action = decide(now, posts, _queued_posts(now - dt.timedelta(days=1)))
     reel = decide_reel(now, posts, _todays_reel(now))
     afternoon = decide_afternoon(now, _todays_reel(now, "p"))
-    print(action, reel, afternoon)
+    token = now.astimezone(ZONE).hour == TOKEN_CHECK
+    print(action, reel, afternoon, "token check" if token else "")
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-            out.write(f"action={action}\nreel={reel}\nafternoon={afternoon}\n")
+            out.write(f"action={action}\nreel={reel}\nafternoon={afternoon}\ntoken={str(token).lower()}\n")
 
 
 if __name__ == "__main__":
