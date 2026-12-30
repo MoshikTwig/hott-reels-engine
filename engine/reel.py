@@ -45,8 +45,9 @@ Rules:
     the same in 4 to 8 words, in capitals, starting with THE REAL REASON, and a later segment tells that reason.
     Copy the sentence of the story that states it, word for word, into "reason_quote" (the only
     place where a sentence is copied; nobody sees it).
-  - Otherwise "reason_quote" is "" and the hook is the news itself, its most surprising true fact, such as "Bayley still
-    has not signed a new WWE deal." Its "screen" is that fact in 4 to 8 words, in capitals. Then never say "real reason",
+  - Otherwise "reason_quote" is "" and the hook is the news itself, its most surprising true fact, in
+    a full sentence with the main person's name. Its "screen" is that fact in 4 to 8 words, in capitals, saying what
+    happened and not only the subject ("CONTRACT STATUS" says nothing). Then never say "real reason",
     "here's why" or "the truth about" anywhere, also not in the title or the caption.
   "It hasn't happened because it hasn't happened yet" or "because talks continue" is not a reason.
 - Exactly one segment (usually 2 or 3) is the key report, with "style": "report", a "headline" of 5 to 10 words

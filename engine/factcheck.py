@@ -391,6 +391,7 @@ the words on the screen (screen, headline, highlight, tag, stamp, vote). Compare
   verdict is "fix", not "drop": in every text with the promise, say the news itself instead, naming the same person.
 - Headlines count too: when the story says something could or may happen, the title, the screens and the first line of
   the caption say "could" or "may" as well, never "set to" or "will".
+- 1.voice opens the video: it always names the main person and tells the most striking fact, also after a correction.
 - No voice line repeats an earlier one, also not after your corrections: a line that would only repeat becomes another
   fact from the story.
 
@@ -486,6 +487,9 @@ def script_problems(script, story):
     source = " ".join(_source(story)).lower()
     found += [f'{name} says "{word}", but the story leaves it open. Say it with the certainty of the story.'
               for name, word in too_certain(script, story).items() if word.lower() not in source]
+    person, hook = str(script.get("main_person") or ""), script["segments"][0]["voice"]
+    if person and not {_bare(w) for w in WORD.findall(person)} & {_bare(w) for w in WORD.findall(hook)}:
+        found.append(f"1.voice, the first thing people hear, doesn't name {person}.")
     last = script["segments"][-1]
     if "?" not in last["voice"] + str(last.get("screen") or ""):
         found.append("The last segment asks the fans no question.")

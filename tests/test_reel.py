@@ -202,6 +202,15 @@ class Wording(Quiet):
         silent["segments"][-1].update(voice="Comment one or two.", screen="YOUR CALL")
         self.assertIn("The last segment asks the fans no question.", factcheck.script_problems(silent, LIV))
 
+    def test_a_correction_keeps_the_name_in_the_opening(self):
+        good = copy.deepcopy(LIV_RIGHT)
+        fix = {"verdict": "fix", "texts": {"1.voice": "Her title match at MSG was changed."}}
+        self.assertIsNone(self.check(good, LIV, fix, OK)[0])
+        self.assertIn("doesn't name Liv Morgan", factcheck.script_problems(
+            {**good, "segments": [{"voice": "Her match was changed."}, *good["segments"][1:]]}, LIV)[0])
+        fix["texts"]["1.voice"] = "Morgan's title match at MSG was changed."
+        self.assertIsNotNone(self.check(good, LIV, fix, OK)[0])
+
     def test_own_words_are_not_stamped_reportedly(self):
         for voice, stamp in (("Omega admitted he tried for years.", None),
                              ("Kenny Omega has also said he understands it.", None),
