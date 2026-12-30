@@ -104,16 +104,14 @@ def accounts(token):
 
 
 NEEDED = ("pages_manage_posts", "pages_read_engagement", "instagram_basic", "instagram_content_publish")
-WARN_DAYS = 14  # how long before the token runs out to start warning
 
 
-def health(now=None):
+def health():
     """(what will stop the posting or soon will, what the check saw). Posts nothing.
 
-    A hiccup at Meta is not a problem with the token, so it is only noted. The token's own details come from
-    debug_token, which not every token may ask for: then that part is noted as unknown and never raises an alarm.
+    A hiccup at Meta is not a problem with the token, so it is only noted. When the token runs out can't be seen here:
+    Meta only tells that to a developer of the app, which this token's system user is not.
     """
-    now = now or time.time()
     problems, seen = [], []
     try:
         token = page_token()
@@ -134,28 +132,16 @@ def health(now=None):
     else:
         problems.append("No Instagram account is linked to the Page any more.")
     try:
-        # A POST that asks for a GET keeps the token out of the URL.
-        info = _call("POST", "debug_token", token, data={"method": "get", "input_token": token}).get("data") or {}
-    except MetaError as error:
-        seen.append(f"Token details unknown ({error})")
+        rows = _call("GET", "me/permissions", token).get("data") or []
+    except MetaError as error:  # a Page token can't ask for its permissions
+        seen.append(f"Permissions unknown ({error})")
         return problems, seen
-    if info.get("is_valid") is False:
-        problems.append("Meta says the token is no longer valid.")
-    if info.get("scopes"):
-        missing = [scope for scope in NEEDED if scope not in info["scopes"]]
-        if missing:
-            problems.append(f"The token lost these permissions: {', '.join(missing)}.")
-        else:
-            seen.append("Permissions: all there")
-    for field, what in (("expires_at", "The token"), ("data_access_expires_at", "The token's data access")):
-        end = info.get(field)
-        if end is None:
-            continue
-        days = int((end - now) // 86400)
-        if end and days < WARN_DAYS:
-            problems.append(f"{what} runs out in {days} days." if days >= 0 else f"{what} has run out.")
-        else:
-            seen.append(f"{what}: {f'{days} days left' if end else 'never runs out'}")
+    granted = {row.get("permission") for row in rows if row.get("status") == "granted"}
+    missing = [scope for scope in NEEDED if scope not in granted]
+    if missing:
+        problems.append(f"The token is missing these permissions: {', '.join(missing)}.")
+    else:
+        seen.append("Permissions: all there")
     return problems, seen
 
 

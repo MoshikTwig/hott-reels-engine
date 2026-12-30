@@ -62,7 +62,7 @@ def check(through_meta=False):
 
 
 def watch_meta():
-    """Warn on Telegram when the Meta token stopped working or soon will. A failed run also gets GitHub's own email,
+    """Warn on Telegram when the Meta token stopped working. A failed run also gets GitHub's own email,
     so the warning arrives when Telegram is down too."""
     if not meta.direct():
         print("Make does the posting, so the Meta token isn't watched.")
@@ -70,8 +70,8 @@ def watch_meta():
     problems, seen = meta.health()
     print("\n".join([*problems, *seen]))
     if problems:
-        notify.send_text("\n".join(["Warning: posting to Facebook and Instagram is about to stop, or already did.",
-                                    *problems, "Fix: make a new token in Meta and save it as META_PAGE_TOKEN on GitHub."]))
+        notify.send_text("\n".join(["Warning: the next posts can't go out to Facebook and Instagram.",
+                                    *problems, "Ask Claude to look at it, or make a new token in Meta and save it as META_PAGE_TOKEN on GitHub."]))
         raise SystemExit(1)
 
 
@@ -160,7 +160,7 @@ def main():
     parser.add_argument("--due", action="store_true", help="Only publish when a post is due at this hour")
     parser.add_argument("--check", action="store_true", help="Only test the connection, post nothing")
     parser.add_argument("--check-meta", action="store_true", help="Only test the Meta connection, post nothing")
-    parser.add_argument("--watch-meta", action="store_true", help="Warn when the Meta token stops working soon")
+    parser.add_argument("--watch-meta", action="store_true", help="Warn when the Meta token stopped working")
     args = parser.parse_args()
     if args.watch_meta:
         watch_meta()
