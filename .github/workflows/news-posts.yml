@@ -15,12 +15,17 @@ on:
         type: boolean
         default: false
 
+      after_reset:
+        description: Wait until just after 10:00 Israel time, when Gemini's daily quota starts over
+        type: boolean
+        default: false
+
 permissions:
   contents: write
   actions: write
 
 concurrency:
-  group: state-writes
+  group: news-posts
 
 jobs:
   # A second wake on the same day must not make a second batch (use force to remake it on purpose).
@@ -39,9 +44,26 @@ jobs:
             echo "go=true" >> "$GITHUB_OUTPUT"
           fi
 
-  news:
+  # On its own, so a post that is due meanwhile isn't held up.
+  wait:
     needs: guard
     if: ${{ needs.guard.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Wait until 10:02 Israel time
+        if: ${{ inputs.after_reset && !inputs.dry_run }}
+        run: |
+          target=$(TZ=Asia/Jerusalem date -d "today 10:02" +%s); now=$(date +%s)
+          if [ "$now" -lt "$target" ] && [ $((target - now)) -lt 9000 ]; then
+            echo "Waiting $(( (target - now) / 60 )) minutes"; sleep $((target - now))
+          fi
+
+  news:
+    needs: [guard, wait]
+    if: ${{ needs.guard.outputs.go == 'true' }}
+    concurrency:
+      group: state-writes
     runs-on: ubuntu-latest
     env:
       PYTHONUNBUFFERED: "1"
@@ -98,7 +120,8 @@ jobs:
           git -c user.name=reels-engine -c user.email=reels-engine@users.noreply.github.com commit -qm "Today's posts"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" queue
 
-      - name: Publish the first post
+      # Before 11:00 nothing is due yet, and Tick sends the first post then.
+      - name: Publish the first post if it is due
         if: ${{ !cancelled() && steps.write.outcome == 'success' && !inputs.dry_run && env.AUTO_POST == 'true' }}
         env:
           PUBLISH_VIA: ${{ vars.PUBLISH_VIA }}
@@ -110,7 +133,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           sleep 45   # give GitHub's raw file server time to serve the image Make will fetch
-          python -m engine.publish --queue out
+          python -m engine.publish --queue out --due
 
       - name: Remember that it was published
         if: ${{ !cancelled() && steps.write.outcome == 'success' && !inputs.dry_run && env.AUTO_POST == 'true' }}

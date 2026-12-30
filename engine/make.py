@@ -295,7 +295,7 @@ def activate():
         make.call("POST", f"/scenarios/{scenario['id']}/start")
     print("Scenario is on.")
     notify.send_text("Auto-posting is ON. The Make scenario is running: each post now goes to the Facebook Page and "
-                     "Instagram at 07:00, 11:00, 15:00 and 19:00 (Israel time), and you'll get a message here "
+                     "Instagram at about 07:00, 11:00, 15:00 and 19:00 (Israel time), and you'll get a message here "
                      "every time one is sent.")
 
 
