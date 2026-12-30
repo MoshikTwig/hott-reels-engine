@@ -1,0 +1,79 @@
+{
+  "story_index": 0,
+  "main_person": "Kenny Omega",
+  "title": "KENNY OMEGA HAS TRIED FOR YEARS TO GET WWE TO WORK WITH AEW",
+  "segments": [
+    {
+      "voice": "Kenny Omega has been reaching out to WWE for years, asking if the company could ever team up with AEW.",
+      "screen": "OMEGA HAS REACHED OUT TO WWE",
+      "pointer": true,
+      "image": "Kenny Omega | entrance pose",
+      "shots": [
+        "Kenny Omega | smiling backstage",
+        "Kenny Omega | holding a microphone"
+      ],
+      "stamp": null,
+      "style": null
+    },
+    {
+      "voice": "It doesn't even have to be a match. Omega says even a shared charity event would do, and pulling it off would probably be his greatest achievement.",
+      "screen": "",
+      "stamp": null,
+      "image": "Kenny Omega | pointing to the crowd",
+      "shots": [
+        "Kenny Omega | in the ring",
+        "Kenny Omega | gear closeup"
+      ],
+      "pointer": false,
+      "style": null
+    },
+    {
+      "voice": "But he describes WWE's mindset like this: if an AEW wrestler is at a charity event or a signing, WWE keeps its talent away, or wants the AEW talent out.",
+      "screen": "",
+      "pointer": false,
+      "image": "Kenny Omega | looking focused",
+      "shots": [
+        "Kenny Omega | entrance ramp",
+        "Kenny Omega | ring gear"
+      ],
+      "stamp": null,
+      "style": null
+    },
+    {
+      "voice": "Still, Omega says he understands it. He says it maintains the status quo and builds loyalty with WWE's fans.",
+      "style": "report",
+      "headline": "Omega Understands WWE's Mindset",
+      "highlight": "WWE's Mindset",
+      "tag": "REPORT",
+      "image": "Kenny Omega | striking a pose",
+      "shots": [
+        "Kenny Omega | serious expression",
+        "Kenny Omega | leaning on ropes"
+      ],
+      "pointer": false,
+      "stamp": null,
+      "screen": ""
+    },
+    {
+      "voice": "Do you want to see AEW versus WWE? Comment one or two.",
+      "screen": "AEW VS WWE: WANT IT?",
+      "pointer": false,
+      "stamp": null,
+      "style": null,
+      "vote": [
+        "YES",
+        "NO"
+      ]
+    }
+  ],
+  "caption": "KENNY OMEGA WANTS WWE AND AEW TO WORK TOGETHER\n\nOmega says he has sent feelers to WWE for years, even about a charity event, and that getting it done would probably be his greatest achievement in wrestling. He also says WWE doesn't want its talent at the same charity events or signings as AEW wrestlers.\n\nDo you want to see AEW vs WWE? Comment 1 for Yes, or 2 for No.\n\n#HeadOfTheTableTalk #KennyOmega #AEW #WWE #WrestlingNews",
+  "story": {
+    "title": "Kenny Omega Says He Has Sent ‘Feelers To WWE’ About Working With AEW",
+    "summary": "Kenny Omega says he has tried for years to get WWE to work with AEW, even on a charity event, and that pulling it off would probably be his career's biggest accomplishment. The post Kenny Omega Says He Has Sent ‘Feelers To WWE’ About Working With AEW appeared first on Wrestling News .",
+    "link": "https://wrestlingnews.co/aew-news/kenny-omega-feelers-to-wwe-working-with-aew/",
+    "source": "Wrestling News",
+    "published": 1798605990,
+    "image": "https://wrestlingnews.co/wp-content/uploads/2026/03/Kenny-Omega.png",
+    "heat": 30.0
+  }
+}

@@ -52,7 +52,7 @@ jobs:
       # Tick may start the afternoon Reel more than once; only the first run makes it.
       - name: Is today's afternoon Reel already made?
         id: gate
-        if: ${{ inputs.afternoon }}
+        if: ${{ inputs.afternoon && !inputs.script }}  # a corrected script replaces the Reel already made
         run: |
           if git clone -q --depth 1 -b reel-queue "https://github.com/${{ github.repository }}" "$RUNNER_TEMP/gate" \
              && [ -f "$RUNNER_TEMP/gate/$(date -u +%F)p-reel/status.json" ]; then
