@@ -62,3 +62,14 @@ jobs:
         run: gh workflow run reel-approval.yml -f wait=0
         env:
           GH_TOKEN: ${{ github.token }}
+
+      # Last, because it fails on purpose when the token is in trouble: GitHub then sends an email as well.
+      - name: Is the Meta token still good?
+        if: ${{ !cancelled() && steps.due.outputs.token == 'true' }}
+        run: python -m engine.publish --watch-meta
+        env:
+          PUBLISH_VIA: ${{ vars.PUBLISH_VIA }}
+          META_PAGE_ID: ${{ vars.META_PAGE_ID }}
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

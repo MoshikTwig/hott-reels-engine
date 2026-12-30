@@ -49,7 +49,7 @@ class FakeMeta:
     def step(method, path, data):
         last = path.split("?")[0].split("/")[-1]
         if method == "GET":
-            return {"me": "me", "published_posts": "feed", "accounts": "accounts", "media": "list", "C1": "container", "V1": "video"}.get(last, "link")
+            return {"me": "me", "published_posts": "feed", "accounts": "accounts", "permissions": "permissions", "media": "list", "C1": "container", "V1": "video"}.get(last, "link")
         if last == "video_reels":
             return "reel " + data["upload_phase"]
         return {"photos": "photo", "V1": "upload", "media": "create", "media_publish": "ig publish"}[last]
@@ -59,6 +59,8 @@ class FakeMeta:
             return {"id": "P", "name": "Page", "instagram_business_account": {"id": "I", "username": "ig"}}
         if step == "accounts":
             return {"data": self.pages}
+        if step == "permissions":
+            return {"data": [{"permission": p, "status": "granted" if p != self.lost else "declined"} for p in meta.NEEDED]}
         if step == "photo":
             self.facebook.append(data["caption"])
             return {"id": "9", "post_id": "P_9"}
@@ -328,6 +330,41 @@ class Reels(Case):
             reelpost.post_now(self.dir, "2026-12-28")
         self.assertEqual((self.state()["state"], self.state()["make_result"]), ("sent to Make", "ok"))
         self.assertEqual(self.meta.calls, [])
+
+
+class TokenWatch(Case):
+    def watch(self, lost="", **fail):
+        self.meta.lost, self.meta.fail = lost, fail
+        self.told.clear()
+        try:
+            publish.watch_meta()
+        except SystemExit:
+            return self.told[0]
+        self.assertEqual(self.told, [])
+        return ""
+
+    def test_quiet_while_all_is_well(self):
+        self.assertEqual(self.watch(), "")
+        self.assertEqual(set(self.meta.calls), {"me", "permissions"})  # nothing is posted
+
+    def test_warns(self):
+        self.assertIn("missing these permissions: instagram_basic", self.watch("instagram_basic"))
+        self.assertIn("Invalid token", self.watch(me=[Reply(NO, 400)]))
+
+    def test_a_hiccup_or_an_unanswered_detail_is_no_alarm(self):
+        self.assertEqual(self.watch(me=[Reply(BUSY, 400)] * 3), "")
+        self.assertEqual(self.watch(permissions=[Reply(ODD, 400)]), "")
+
+    def test_checked_once_in_the_evening(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(tick, "_queued_posts", return_value=None), \
+                mock.patch.object(tick, "_todays_reel", return_value=None), mock.patch.object(tick, "dt") as clock:
+            clock.UTC, clock.timedelta = dt.UTC, dt.timedelta
+            for hour, due in ((17, "false"), (18, "true"), (19, "false")):  # 20:00 in Israel is 18:00 UTC in winter
+                out = Path(folder) / str(hour)
+                clock.datetime.now.return_value = dt.datetime(2026, 12, 30, hour, tzinfo=dt.UTC)
+                with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(out)}):
+                    tick.main()
+                self.assertIn(f"token={due}", out.read_text())
 
 
 class Telegram(unittest.TestCase):
