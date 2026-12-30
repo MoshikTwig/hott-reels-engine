@@ -187,7 +187,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: reel
-          path: out/*-reel/reel.mp4
+          path: |
+            out/*-reel/reel.mp4
+            out/*-reel/script.json
 
       - name: Share a preview on the reel-previews branch
         if: ${{ !cancelled() && !inputs.send_existing && !inputs.extra && !inputs.afternoon && !inputs.dry_run }}
