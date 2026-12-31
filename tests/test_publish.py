@@ -374,6 +374,30 @@ class Telegram(unittest.TestCase):
             notify.send_text("hi")
         self.assertEqual(post.call_count, 3)
 
+    def send_posts(self, answers, schedule):
+        with tempfile.TemporaryDirectory() as folder, mock.patch("time.sleep"), \
+                mock.patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_CHAT_ID": "1"}), \
+                mock.patch.object(requests, "post", side_effect=answers) as post:
+            image = Path(folder) / "post-1.jpg"
+            image.write_bytes(b"jpg")
+            try:
+                notify.send_posts([{"image": str(image), "caption": "one"}, {"image": str(image), "caption": "two"}], schedule)
+            finally:
+                self.calls = [(call.args[0].rsplit("/", 1)[1], (call.kwargs["files"] or {}).get("photo"))
+                              for call in post.call_args_list]
+
+    def test_a_drop_in_the_middle_is_tried_again_with_the_whole_photo(self):
+        drop = requests.ConnectionError
+        self.send_posts([mock.Mock(), drop, mock.Mock(), mock.Mock(), mock.Mock(), mock.Mock()], ["11:00", "15:00"])
+        text, photo = ("sendMessage", None), ("sendPhoto", ("post.jpg", b"jpg"))
+        self.assertEqual(self.calls, [text, photo, photo, text, photo, text])
+
+    def test_telegram_down_stops_only_posts_that_wait_for_the_owner(self):
+        self.send_posts(requests.ConnectionError, ["11:00", "15:00"])
+        self.assertEqual(len(self.calls), 3)  # gives up after the first message
+        with self.assertRaises(SystemExit):
+            self.send_posts(requests.ConnectionError, None)
+
 
 if __name__ == "__main__":
     unittest.main()
