@@ -86,6 +86,12 @@ def build(script, config, out_dir, photos=None):
                 frames.append(out_dir / f"frame_{i}_{k}.jpg")
                 extra.save(frames[-1], quality=92)
             frame = frames
+        tags = {}
+        for k in range(len(segment.get("shots") or []) + 1):
+            name = (script.get("other_people") or {}).get(f"{i}_{k}" if k else str(i))
+            if name and i < len(segments) - 1 and (k or segment.get("style") != "report"):  # the card covers photo 0
+                tags[k] = out_dir / f"layer_{i}_{k}_name.png"
+                render.name_tag(name, video["width"], video["height"], brand).save(tags[k])
         ass = None
         if i < len(segments) - 1 and segment.get("style") != "quote":
             ass = out_dir / f"captions_{i}.ass"
@@ -93,7 +99,7 @@ def build(script, config, out_dir, photos=None):
         part = out_dir / f"part_{i}.mp4"
         render.segment_video(frame, overlay, audio, seconds, part, video["fps"], i, ass,
                              look=None if segment.get("images") else era,
-                             static_burst=era == "modern" and previous_era == "classic")
+                             static_burst=era == "modern" and previous_era == "classic", tags=tags)
         previous_era = era
         parts.append(part)
 

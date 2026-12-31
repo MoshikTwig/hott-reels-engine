@@ -265,6 +265,20 @@ def _chyron(img, text, bottom, brand):
     return y + len(lines) * (line_h + 14)
 
 
+def name_tag(name, width, height, brand):
+    """A transparent full-screen layer with a small name plate, for a photo of someone other than the Reel's main
+    person. It sits between the face and the captions, and doesn't zoom with the photo."""
+    layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    font, lines = _fit(draw, name.upper(), width - 300, 1, 54, 36)
+    w, top, bottom = draw.textlength(lines[0], font=font), 1084, 1166
+    left = (width - w) / 2 - 36
+    draw.rectangle((left, top, left + w + 72, bottom), fill=_hex(brand["black"]) + (225,))
+    draw.rectangle((left, top, left + 12, bottom), fill=_hex(brand["gold"]) + (255,))
+    draw.text((width / 2 + 6, (top + bottom) / 2), lines[0], font=font, fill=_hex(brand["white"]), anchor="mm")
+    return layer
+
+
 def _stamp(img, text, y, brand):
     gold, black, white = _hex(brand["gold"]), _hex(brand["black"]), _hex(brand["white"])
     font = _font(70)
@@ -472,9 +486,9 @@ def captions_ass(words, path, brand, max_words=2, y=1300):
 
 
 def segment_video(base_path, layer_path, audio_path, seconds, out_path, fps, index=0, ass_path=None,
-                  look=None, static_burst=False):
+                  look=None, static_burst=False, tags=None):
     """`base_path` may be a list: the photos then cut one after another while the voice runs,
-    so the picture changes every second or two."""
+    so the picture changes every second or two. `tags` gives a name plate by the photo's place in that list."""
     bases = base_path if isinstance(base_path, (list, tuple)) else [base_path]
     total = int((seconds + PAD_SECONDS) * fps)
     lengths = [total // len(bases)] * len(bases)
@@ -505,12 +519,18 @@ def segment_video(base_path, layer_path, audio_path, seconds, out_path, fps, ind
     graph += "".join(f"[p{k}]" for k in range(len(bases))) + f"concat=n={len(bases)}:v=1:a=0[photo];"
     L, A = len(bases), len(bases) + 1
     graph += f"[photo][{L}:v]overlay=0:0:format=auto"
+    tag_inputs = []
+    for n, (k, path) in enumerate(sorted((tags or {}).items())):
+        start = sum(lengths[:k])
+        tag_inputs += ["-loop", "1", "-i", str(path)]
+        graph += (f"[t{n}];[t{n}][{A + 1 + n}:v]overlay=0:0:format=auto"
+                  f":enable='gte(n,{start})*lt(n,{start + lengths[k]})'")
     if ass_path:
         graph += f",subtitles={ass_path}:fontsdir={FONT_DIR}"
     graph += "[v]"
     subprocess.run(
         ["ffmpeg", "-y", "-v", "error", *inputs, "-loop", "1", "-i", str(layer_path),
-         "-i", str(audio_path), "-filter_complex", graph, "-map", "[v]", "-map", f"{A}:a",
+         "-i", str(audio_path), *tag_inputs, "-filter_complex", graph, "-map", "[v]", "-map", f"{A}:a",
          "-af", f"apad=pad_dur={PAD_SECONDS}", "-t", f"{seconds + PAD_SECONDS:.2f}",
          "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-r", str(fps),
          "-maxrate", "4500k", "-bufsize", "9000k", "-g", str(fps * 2),

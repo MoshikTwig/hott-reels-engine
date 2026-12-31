@@ -264,7 +264,8 @@ class Prefetched:
 
 def find_photos(script, out_dir):
     """Find every photo the script asks for. Returns (photos by key, number of distinct photos, how many of those
-    show the person the Reel is about)."""
+    show the person the Reel is about). The photos of anyone else are listed in script["other_people"], by the same
+    keys, so the Reel can say who they are."""
     picker = webphotos.WebPhotoPicker(out_dir, script.get("story"))
     found = {}
     for i, segment in enumerate(script["segments"][:-1]):
@@ -280,6 +281,9 @@ def find_photos(script, out_dir):
         found["0"] = own[0]
     if found and "0" not in found:  # the hook must never open on an empty frame
         found["0"] = next(iter(found.values()))
+    others = {path: name for name, paths in picker.by_person.items() if not webphotos.names_person(name, person)
+              for path in paths}  # by the photo and not by what was asked for: a reused one can be someone else
+    script["other_people"] = {key: others[path] for key, path in found.items() if person and path in others}
     return found, distinct, len(own)
 
 

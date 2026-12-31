@@ -153,6 +153,22 @@ class WriterTest(unittest.TestCase):
         with mock.patch.object(webphotos, "WebPhotoPicker", Picker):
             found, distinct, own = reel.find_photos(script, None)
         self.assertEqual((found["0"], distinct, own), ("l", 2, 1))
+        self.assertEqual(script["other_people"], {})
+
+    def test_photos_of_someone_else_are_named_by_who_is_in_them(self):
+        class Picker:
+            def __init__(self, *_):
+                self.by_person = {"Kenny Omega": ["k"], "Will Ospreay": ["w"]}
+
+            def photo_for(self, wanted, key):
+                return "w" if wanted.startswith("Will") or key == "2" else "k"  # 2 asks for Omega and gets a reused photo
+
+        script = {"main_person": "Kenny Omega", "segments": [
+            {"image": "Kenny Omega | a"}, {"image": "Kenny Omega | b", "shots": ["Will Ospreay | c"]},
+            {"image": "Kenny Omega | d"}, {"voice": "?"}]}
+        with mock.patch.object(webphotos, "WebPhotoPicker", Picker):
+            reel.find_photos(script, None)
+        self.assertEqual(script["other_people"], {"1_1": "Will Ospreay", "2": "Will Ospreay"})
 
 
 if __name__ == "__main__":
