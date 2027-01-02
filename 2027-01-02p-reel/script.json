@@ -1,0 +1,88 @@
+{
+  "story_index": 0,
+  "main_person": "Cody Rhodes",
+  "title": "Baron Corbin Attacks Cody Rhodes With A 2x4 On SmackDown",
+  "segments": [
+    {
+      "voice": "Baron Corbin attacked Cody Rhodes with a 2x4 in the main event of SmackDown.",
+      "screen": "CORBIN ATTACKS CODY RHODES WITH A 2X4",
+      "pointer": true,
+      "image": "Baron Corbin | menacing look",
+      "shots": [
+        "Cody Rhodes | in the ring",
+        "Baron Corbin | backstage interview"
+      ],
+      "stamp": null,
+      "style": null
+    },
+    {
+      "voice": "Corbin said he wanted to make Cody suffer after being put on the shelf for four weeks.",
+      "style": "report",
+      "headline": "Baron Corbin Explains Brutal Attack On Cody Rhodes",
+      "highlight": "Baron Corbin",
+      "tag": "CONFIRMED",
+      "image": "Cody Rhodes | getting attacked",
+      "shots": [
+        "Baron Corbin | holding 2x4",
+        "Cody Rhodes | grimacing"
+      ],
+      "pointer": false,
+      "stamp": null,
+      "screen": ""
+    },
+    {
+      "voice": "Corbin got himself disqualified against Cody in the main event.",
+      "screen": "",
+      "pointer": false,
+      "stamp": null,
+      "image": "Baron Corbin | referee argument",
+      "shots": [
+        "Cody Rhodes | applying hold",
+        "Baron Corbin | in pain"
+      ],
+      "style": null
+    },
+    {
+      "voice": "Then he also laid out Nathan Frazer and official Jamie Noble with the weapon.",
+      "screen": "",
+      "pointer": false,
+      "stamp": null,
+      "image": "Nathan Frazer | entering ring",
+      "shots": [
+        "Baron Corbin | swinging 2x4",
+        "Jamie Noble | down on mat"
+      ],
+      "style": null
+    },
+    {
+      "voice": "Will this bitter rivalry finally end soon? Comment one or two.",
+      "screen": "WILL THIS FEUD EVER END?",
+      "pointer": false,
+      "vote": [
+        "Yes",
+        "No"
+      ],
+      "stamp": null,
+      "style": null
+    }
+  ],
+  "caption": "BARON CORBIN EXPLAINS ATTACK ON CODY RHODES. Corbin revealed he wanted to make Cody suffer and collected his pound of flesh by using a 2x4 on SmackDown. Will this bitter rivalry finally end soon? Comment 1 or 2. 1 means Yes, 2 means No. #HeadOfTheTableTalk #SmackDown #CodyRhodes #BaronCorbin #WWE",
+  "story": {
+    "title": "WWE SmackDown Results (January 1, 2027): Charlotte Flair Wins Women\u2019s United States Title, Baron Corbin Attacks Cody Rhodes With A 2\u00d74",
+    "summary": "Charlotte Flair beat Jacy Jayne for the Women's United States Championship, Damian Priest retained against Rey Fenix, and Baron Corbin was disqualified against Cody Rhodes and attacked him with a 2x4 on SmackDown from Tampa. The post WWE SmackDown Results (January 1, 2027): Charlotte Flair Wins Women\u2019s United States Title, Baron Corbin Attacks Cody Rhodes With A 2\u00d74 appeared first on Wrestling News .",
+    "link": "https://wrestlingnews.co/wwe-news/wwe-smackdown-results-january-1-2027-tampa/",
+    "source": "Wrestling News",
+    "published": 1798863025,
+    "image": "https://wrestlingnews.co/wp-content/uploads/2026/10/wwe-smackdown-logo-2026.jpg",
+    "heat": 54.0
+  },
+  "other_people": {
+    "0_2": "Baron Corbin",
+    "1_1": "Baron Corbin",
+    "2": "Baron Corbin",
+    "2_2": "Baron Corbin",
+    "3": "Baron Corbin",
+    "3_1": "Baron Corbin",
+    "3_2": "Jamie Noble"
+  }
+}
