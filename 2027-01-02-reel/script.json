@@ -1,0 +1,88 @@
+{
+  "story_index": 2,
+  "main_person": "Jordynne Grace",
+  "title": "JORDYNNE GRACE LAUNCHES RINGSIDE READY",
+  "segments": [
+    {
+      "voice": "Jordynne Grace has launched a brand new nonprofit to help the wrestling industry.",
+      "screen": "JORDYNNE GRACE LAUNCHES NEW NONPROFIT",
+      "pointer": true,
+      "image": "Jordynne Grace | promo pose",
+      "shots": [
+        "Jordynne Grace | in the ring",
+        "Jordynne Grace | championship entrance"
+      ],
+      "stamp": null,
+      "style": null
+    },
+    {
+      "voice": "Ringside Ready gives wrestlers, referees, coaches and event staff free CPR, AED and first aid certification.",
+      "screen": "FREE CPR AND FIRST AID",
+      "pointer": false,
+      "style": "report",
+      "headline": "Jordynne Grace Launches Ringside Ready Nonprofit",
+      "highlight": "Ringside Ready",
+      "tag": "CONFIRMED",
+      "image": "Jordynne Grace | smiling",
+      "shots": [
+        "Jonathan Gresham | wrestling match",
+        "Ivy Nile | in the ring"
+      ],
+      "stamp": null
+    },
+    {
+      "voice": "Training follows the American Heart Association Heartsaver program and is valid for two years.",
+      "screen": "",
+      "pointer": false,
+      "image": "Steve Maclin | backstage",
+      "shots": [
+        "Deonna Purrazzo | portrait",
+        "Ivy Nile | posing"
+      ],
+      "stamp": null,
+      "style": null
+    },
+    {
+      "voice": "The group also plans to provide defibrillators and first aid kits to eligible wrestling schools and promotions.",
+      "screen": "",
+      "pointer": false,
+      "image": "Jonathan Gresham | in action",
+      "shots": [
+        "Deonna Purrazzo | entrance",
+        "Steve Maclin | in the ring"
+      ],
+      "stamp": null,
+      "style": null
+    },
+    {
+      "voice": "Will you attend a training session? Comment one or two.",
+      "screen": "ATTEND TRAINING SESSION?",
+      "pointer": false,
+      "vote": [
+        "Yes",
+        "No"
+      ],
+      "stamp": null,
+      "style": null
+    }
+  ],
+  "caption": "JORDYNNE GRACE LAUNCHES RINGSIDE READY NONPROFIT. WWE'S JORDYNNE GRACE HAS ANNOUNCED RINGSIDE READY TO PROVIDE FREE CPR, AED AND FIRST AID CERTIFICATION TO WRESTLING PERSONNEL. WILL YOU ATTEND A TRAINING SESSION? COMMENT 1 OR 2. 1 MEANS YES, 2 MEANS NO. #HeadOfTheTableTalk #JordynneGrace #WrestlingNews #ProWrestling #RingsideReady",
+  "story": {
+    "title": "Jordynne Grace Launches Nonprofit Offering Free CPR And First Aid Training To Wrestlers",
+    "summary": "Jordynne Grace has launched Ringside Ready, a nonprofit that will give wrestlers, referees, coaches and event staff free CPR, AED and first aid certification. The post Jordynne Grace Launches Nonprofit Offering Free CPR And First Aid Training To Wrestlers appeared first on Wrestling News .",
+    "link": "https://wrestlingnews.co/wwe-news/jordynne-grace-ringside-ready-nonprofit-cpr-training/",
+    "source": "Wrestling News",
+    "published": 1798833410,
+    "image": "https://wrestlingnews.co/wp-content/uploads/2027/01/jordynne-grace-ringside-ready-nonprofit.jpg"
+  },
+  "other_people": {
+    "1_1": "Jonathan Gresham",
+    "1_2": "Ivy Nile",
+    "2": "Steve Maclin",
+    "2_1": "Deonna Purrazzo",
+    "2_2": "Ivy Nile",
+    "3": "Jonathan Gresham",
+    "3_1": "Deonna Purrazzo",
+    "3_2": "Steve Maclin"
+  }
+}
